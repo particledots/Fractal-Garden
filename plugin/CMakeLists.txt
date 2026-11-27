@@ -1,7 +1,7 @@
 # The Fractal-Garden plugin wrapper: what Logic sees (AU / VST3, a MIDI effect) and the styled panel.
 # The control list and the step data live in ../engine.
 
-# The fonts used by the styled panel (Space Grotesk and IBM Plex Mono, both free open-licence fonts; the licence texts sit
+# The fonts used by the styled panel (Space Grotesk, Marcellus for the title, and IBM Plex Mono, all free open-licence fonts; the licence texts sit
 # next to them in Fonts/). They are built into the plugin so it looks the same on every Mac.
 juce_add_binary_data(FractalGardenFonts
     HEADER_NAME FgFontData.h
@@ -12,6 +12,7 @@ juce_add_binary_data(FractalGardenFonts
         Fonts/SpaceGrotesk-Bold.ttf
         Fonts/IBMPlexMono-Regular.ttf
         Fonts/IBMPlexMono-Medium.ttf
+        Fonts/Marcellus-Regular.ttf
 )
 
 # The Audio Unit format exists on macOS only; elsewhere (the Linux checking computer) only VST3 is built.

@@ -73,7 +73,7 @@ const std::vector<juce::String>& FractalGardenEditor::controlledParameterIds() c
 
 void FractalGardenEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff16181b));
+    g.fillAll (FgStyle::panel());
 }
 
 void FractalGardenEditor::layOutPanel()

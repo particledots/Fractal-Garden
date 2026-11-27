@@ -3,6 +3,15 @@
 The detailed notes for each milestone, newest first. A version is listed as tested only after it has been tested in Logic on both
 test Macs and worked as described. The README describes the current version.
 
+Version 1.3.1 (the "gold sections" look; cosmetic only; **not yet tested in Logic**).
+
+- The styled panel is restyled in the look of the Anamnesis plugin 0.3.1: black panel, gold hairline frames that group the controls into sections named after what they do (STEPS, GROW & MUTATE, TREE, RESEED, TIME, PITCH, PATTERN, EDIT), cream knob caps in gold range arcs, blue lamps as the only colour (blue = on or chosen), spaced capitals, and the title in Marcellus between two ornament lines. Flow lines join only parts that really work on each other (the three knobs, TIME and PITCH feed the steps; GROW & MUTATE feeds the TREE).
+- Nothing but the look changed: the 72 control ids, their ranges, every menu order and the plugin and manufacturer codes are as they were; saved projects load as before. The plain-slider window is unchanged. The step editor, the pop-overs (Chance mix, Settings) and the buttons keep their texts and what they do.
+- Small layout changes: the SCALE menu is 8 units wider so the longest scale name fits; a few knob-card notes are shorter ("RANDOM | FIXED", "MUTATE | ORNAMENTS"; the Path note reads "2 ^ n = N ROUTES" from 4 branches up); the shared-file message sits at the bottom right under the footer line.
+- Drawing: the fixed artwork is held as a stored picture and only the live areas (header, lamps, tree, a few read-outs, the play head's column) are redrawn from the timer.
+- Automatic checks (run on a Linux computer with a virtual screen, not on GitHub): window and plugin test 667 (the 504 earlier checks still pass, one retired because the three Knob Modes no longer have three arc colours; new: the title fits its area measured and in the drawn pixels at five zooms, every menu item, button, pill, step read-out, knob read-out and note, pop-over text fits, and the 30-a-second update costs under 0.6 of drawing the whole panel and under 6 ms; the last run measured about 2 ms against about 6.5 ms for the whole panel).
+- Manual gaps: none new (cosmetic).
+
 Version 1.3.0 (ALL GATES 100%, CLEAR RATCHETS and the new starting pattern; **tested in Logic on both Macs on 9 November 2026: "this is GREAT...it works like a dream...the 100% gate default works as i wanted it to", finished**).
 
 - From Bryn's wish list of 9 November 2026 (items 1 to 3), approved by Bryn on 9 November 2026.

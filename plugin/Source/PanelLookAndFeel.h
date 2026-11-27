@@ -1,8 +1,10 @@
-// The look of the styled panel: colours, fonts, and how knobs, buttons and menus are drawn. Appearance only; nothing here touches
-// the controls or the step data. Colours and shapes follow the approved Fractal-Garden mockup (milestone 1, which follows the
-// Mimic-Phon panel): charcoal panel, amber for values and selection, teal for the lights, and the tab / Knob Mode colours.
-// Fonts are Space Grotesk (labels) and IBM Plex Mono (read-outs), embedded so it looks the same on every Mac.
-// (Copied from Mimic-Phon's PanelLookAndFeel and renamed; the Zone colours were replaced by the tab colours.)
+// The look of the styled panel (1.3.1, the "gold sections" look of Anamnesis 0.3.1): colours, fonts, and how knobs, buttons and menus
+// are drawn. Appearance only; nothing here touches the controls or the step data.
+//
+// Black panel, gold hairline frames that group the controls into sections (the title sits in the top line), cream knob caps on black
+// skirts inside a gold range arc, blue lamps as the only colour (blue = on / chosen), spaced capitals, and the title in Marcellus.
+// Fonts are Space Grotesk and Marcellus (and IBM Plex Mono is still built in for the plain-slider window); all are embedded so it
+// looks the same on every Mac. The drawing code is adapted from the Anamnesis plugin's Style.h / Controls.cpp.
 
 #pragma once
 
@@ -10,37 +12,55 @@
 
 namespace FgStyle
 {
-    // Colours from the approved mockup
-    inline const juce::Colour background { 0xff16181b };   // charcoal
-    inline const juce::Colour card       { 0xff1b1e22 };   // knob cards and boxes
-    inline const juce::Colour cardEdge   { 0xff2a2e33 };
-    inline const juce::Colour well       { 0xff111316 };   // the delay read-out background
-    inline const juce::Colour control    { 0xff1f2328 };   // idle button / menu fill
-    inline const juce::Colour controlHot { 0xff282c32 };   // button / menu fill under the mouse
-    inline const juce::Colour controlEdge{ 0xff363b41 };
-    inline const juce::Colour amber      { 0xffe8a33d };   // values and selection
-    inline const juce::Colour teal       { 0xff4fb3a9 };   // tick light, unity mark, Tempo Sync when on
-    inline const juce::Colour text       { 0xffe9e6df };
-    inline const juce::Colour muted      { 0xffcfccc3 };
+    inline juce::Colour panel()     { return juce::Colour (0xFF0B0B0C); }
+    inline juce::Colour gold()      { return juce::Colour (0xFFB08D57); }   // frames, lines, outlines
+    inline juce::Colour goldText()  { return juce::Colour (0xFFD4B27A); }   // the title, section and row titles
+    inline juce::Colour text()      { return juce::Colour (0xFFE8E1D0); }   // labels, chosen settings
+    inline juce::Colour soft()      { return juce::Colour (0xFFB5AC98); }
+    inline juce::Colour muted()     { return juce::Colour (0xFFA39886); }   // values, choices not chosen
+    inline juce::Colour faint()     { return juce::Colour (0xFF5E574B); }
+    inline juce::Colour lamp()      { return juce::Colour (0xFF4C9BFF); }   // lit lamps, the play head
+    inline juce::Colour lampText()  { return juce::Colour (0xFF7DB6FF); }
+    inline juce::Colour lampFill()  { return juce::Colour (0xFF1B3A66); }   // a lit button
+    inline juce::Colour skirt()     { return juce::Colour (0xFF121212); }
+    inline juce::Colour skirtLine() { return juce::Colour (0xFF2E2A22); }
+    inline juce::Colour cap()       { return juce::Colour (0xFFE9E2D2); }
+    inline juce::Colour capLine()   { return juce::Colour (0xFFBFB6A2); }
+    inline juce::Colour pointer()   { return juce::Colour (0xFF161514); }
+    inline juce::Colour menu()      { return juce::Colour (0xFF16161A); }   // pop-up menus
 
-    // The tab and Knob Mode colours of the mockup: Note blue, Gate green, Slew gold, Ratchet lilac, Mod white, Performance rose.
-    inline const juce::Colour blue   { 0xff4f8ac0 };
-    inline const juce::Colour green  { 0xff7cc47f };
-    inline const juce::Colour gold   { 0xffecb83a };
-    inline const juce::Colour lilac  { 0xffa58dc4 };
-    inline const juce::Colour white  { 0xffe9e6df };
-    inline const juce::Colour rose   { 0xffc0509b };
+    inline constexpr float dimAlpha = 0.38f;        // a control that does nothing at the moment
 
-    // Mixes colour a towards colour b by t (0..1).
-    juce::Colour mixColours (juce::Colour a, juce::Colour b, float t);
+    // The title, centred at x = 600 of the 1200-wide panel, must stay between these x positions at every zoom (inside the two gold
+    // ornament lines; checked by the picture check program, also in the drawn pixels).
+    inline constexpr float titleLeft = 430.0f, titleRight = 770.0f, titleSize = 24.0f, titleSpacing = 8.0f, titleBaseline = 36.0f;
+    inline constexpr float ornamentLeftEnd = 420.0f, ornamentRightStart = 780.0f;
 
-    // A knob's arc is amber unless its slider carries this property (a colour stored as a 64-bit number).
-    // The Branch / Path / Mutate knobs use it for the colour of the Knob Mode.
-    inline constexpr const char* arcColourProperty = "arcColour";
+    // Space Grotesk (size = the font size in panel units; spacing = extra letter spacing in units) and Marcellus (the title).
+    juce::Font font (float size, bool medium = false, float spacing = 0.0f);
+    juce::Font titleFont();
 
-    // The two embedded font families. "sans" is Space Grotesk; "mono" is IBM Plex Mono.
-    juce::Font sans (float height, bool bold = false, float extraTracking = 0.0f);
-    juce::Font mono (float height, bool medium = false);
+    // Text with its baseline at y, starting at / centred on / ending at x.
+    void textAt (juce::Graphics&, const juce::String&, float x, float y, juce::Colour, float size = 11.0f,
+                 juce::Justification = juce::Justification::centred, bool medium = false, float spacing = 0.0f);
+    float textWidth (const juce::String&, float size, bool medium = false, float spacing = 0.0f);
+    float widthOf (const juce::String&, const juce::Font&);
+
+    // A lamp: lit = blue with a soft halo; off = a thin ring.
+    void drawLamp (juce::Graphics&, float cx, float cy, bool lit, float r = 3.2f);
+
+    // A section frame: a gold hairline with the title set into the top line. (x, y, w, h) is the line's rectangle.
+    void drawFrame (juce::Graphics&, float x, float y, float w, float h, const juce::String& title);
+
+    // A small flow-line node (a ring on the panel colour).
+    void drawNode (juce::Graphics&, float x, float y);
+
+    // A knob drawn at (cx, cy) with u = 1 for the full-size knob (skirt r 22, cap r 16, gold arc r 31).
+    void drawKnob (juce::Graphics&, float cx, float cy, float pos01, float u, bool hot = false);
+
+    // A pill outline with its dividers, and the pill's text cells. cells = widths (empty = equal). selected < 0 = none chosen.
+    void drawPill (juce::Graphics&, juce::Rectangle<float>, const juce::StringArray& labels, int selected, int dimFrom = -1,
+                   const std::vector<float>& cells = {}, float size = 11.0f, float spacing = 1.2f);
 }
 
 class PanelLookAndFeel : public juce::LookAndFeel_V4
@@ -48,14 +68,15 @@ class PanelLookAndFeel : public juce::LookAndFeel_V4
 public:
     PanelLookAndFeel();
 
-    // Knobs: a dark dial with an amber arc showing the value and a pointer (the arc takes the colour in the slider's
-    // "arcColour" property when it has one).
+    // Knobs: a cream cap on a black skirt inside a gold range arc. (Sized by the slider: the full-size knob is 66 units across.)
     void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height, float sliderPosProportional,
                            float rotaryStartAngle, float rotaryEndAngle, juce::Slider&) override;
 
-    // Buttons: flat rounded buttons; amber when on. A button with the property "onColour" (a 64-bit colour) uses that
-    // colour when on instead. Optional properties: "fontSize" (a number) sets the label size, "stripe" (a 64-bit colour) draws the
-    // small coloured line under the label (the Reseed buttons), "glow" (true) lights it for a moment (the momentary buttons).
+    // Buttons: gold-outlined pills; lit = blue outline on a dark blue fill. Optional properties on a button:
+    //   "fontSize" (a number) the label size;  "glow" (true) lights it for a moment (the momentary buttons);
+    //   "round" (true) the RESEED ALL style: a round button with its label beside it;
+    //   "option" (true) a lamp and a label, no outline (the settings page's switches);
+    //   "bare" (true) the label only (the < and > of the LENGTH stepper).
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool isMouseOver, bool isButtonDown) override;
     void drawButtonText (juce::Graphics&, juce::TextButton&, bool isMouseOver, bool isButtonDown) override;
     juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override;
@@ -66,4 +87,5 @@ public:
     juce::Font getComboBoxFont (juce::ComboBox&) override;
     void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
     juce::Font getPopupMenuFont() override;
+    void drawPopupMenuBackground (juce::Graphics&, int width, int height) override;
 };

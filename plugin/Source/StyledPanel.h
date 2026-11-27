@@ -1,5 +1,6 @@
-// The styled panel, laid out like the approved pictures (FractalGarden_panel_mockup_A / B / C; the exact positions, colours and
-// sizes come from FractalGarden_panel_mockup_source.py). It is drawn in a fixed 1200 x 800 space; the editor scales it to the window.
+// The styled panel in the "gold sections" look (1.3.1; the layout follows the approved Anamnesis-style mock-up). It is drawn in a
+// fixed 1200 x 800 space; the editor scales it to the window. The fixed artwork (frames, titles, labels, flow lines) is drawn once into
+// a stored picture (the Backdrop) and only the live areas (header, tree, a few read-outs, the play head) are redrawn from the timer.
 //
 // Every control is attached to the same parameter ids as the plain-slider window (see Parameters.h), so saved projects and
 // automation work the same whichever window is showing. Milestone 2: the panel draws and edits control values and the sample step
@@ -22,13 +23,12 @@
 #include <vector>
 
 //==============================================================================
-// A row of small buttons for a stepped choice, attached to a choice parameter.
+// A pill of cells for a stepped choice, attached to a choice parameter. "cells" gives the relative width of each cell (empty = equal).
 class ChipSelector : public juce::Component
 {
 public:
-    // "colours" gives each chip its own selected colour (empty = amber for all). chipWidth / pitch are in pixels.
     ChipSelector (juce::AudioProcessorValueTreeState&, const char* parameterId, const juce::StringArray& labels,
-                  float fontSize, int chipWidth, int pitch, std::vector<juce::Colour> colours = {});
+                  std::vector<float> cells = {}, float fontSize = 11.0f, float spacing = 1.2f);
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -36,6 +36,7 @@ public:
     void select (int index);                        // what a click does; also used by the automatic checks
     int getSelected() const { return selected; }
     int getNumChips() const { return labels.size(); }
+    bool labelsFit() const;                         // every label (with its lamp when chosen) fits its cell (checked)
     const char* getParameterId() const { return parameterId; }
 
 private:
@@ -44,9 +45,8 @@ private:
     const char* parameterId;
     juce::AudioParameterChoice* parameter = nullptr;
     juce::StringArray labels;
-    float fontSize;
-    int chipWidth, pitch;
-    std::vector<juce::Colour> colours;
+    std::vector<float> cells;
+    float fontSize, spacing;
     int selected = 0;
     std::unique_ptr<juce::ParameterAttachment> attachment;     // declared last: destroyed first
 
@@ -54,32 +54,54 @@ private:
 };
 
 //==============================================================================
-// One knob with its title, read-out and note (208 x 214, like the pictures).
+// A [ - ] value [ + ] box for a whole-number setting (the settings page), attached to a parameter.
+class StepperControl : public juce::Component
+{
+public:
+    StepperControl (juce::AudioProcessorValueTreeState&, const char* parameterId);
+
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+    void nudge (int delta);
+    int getValue() const { return value; }
+
+private:
+    juce::RangedAudioParameter* parameter = nullptr;
+    int value = 0;
+    std::unique_ptr<juce::ParameterAttachment> attachment;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StepperControl)
+};
+
+//==============================================================================
+// One knob with its title, read-out and note (150 x 124).
 class KnobCard : public juce::Component
 {
 public:
-    KnobCard (juce::AudioProcessorValueTreeState&, const char* parameterId, const juce::String& title, juce::Colour accent,
-              std::function<juce::String (double)> readout, std::function<juce::String()> note, std::vector<double> marks = {});
+    KnobCard (juce::AudioProcessorValueTreeState&, const char* parameterId, const juce::String& title,
+              std::function<juce::String (double)> readout, std::function<juce::String()> note);
 
     void paint (juce::Graphics&) override;
     void resized() override;
 
     const char* getParameterId() const { return parameterId; }
     const juce::String& getTitle() const { return title; }
-    juce::Colour getAccent() const { return accent; }
     juce::Slider& getSlider() { return slider; }
     juce::String getReadoutText() const { return readout (slider.getValue()); }
     juce::String getNoteText() const { return note(); }
 
-    static constexpr int kWidth = 208, kHeight = 214;
+    static constexpr int kWidth = 150, kHeight = 124;
+    static constexpr float kTextRoom = 134.0f;      // the widest a line of text may be (checked)
+    juce::Font readoutFont (const juce::String&) const;       // the size that fits the card (never below 8.5)
+    juce::Font noteFont (const juce::String&) const;
 
 private:
     const char* parameterId;
     juce::String title;
-    juce::Colour accent;
     std::function<juce::String (double)> readout;
     std::function<juce::String()> note;
-    std::vector<double> marks;
     juce::Slider slider;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;   // after the slider: destroyed first
 
@@ -94,7 +116,7 @@ private:
 class StepEditor : public juce::Component
 {
 public:
-    static constexpr int kX = 48, kY = 88, kW = 1104, kH = 292;      // where it sits in the panel
+    static constexpr int kX = 20, kY = 66, kW = 1160, kH = 273;      // where it sits in the panel (inside the STEPS frame)
 
     explicit StepEditor (FractalGardenProcessor&);
 
@@ -105,7 +127,9 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     void refresh();                                  // repaints when the steps, tab, page, length or Mod Out mode changed
-    void setPlayhead (int step) { if (step != playhead) { playhead = step; repaint(); } }      // the step Logic's playback is on, -1 = none (stopped)
+    void setPlayhead (int step);                     // the step Logic's playback is on, -1 = none (stopped); repaints only that step's column and bar
+    int getPlayhead() const { return playhead; }
+    juce::Array<juce::Rectangle<int>> playheadAreas (int step) const;   // in panel coordinates: the column and the overview bar of a step on the shown page
 
     // For the automatic checks
     int tab() const;
@@ -127,7 +151,9 @@ private:
     int pitchSnapValue() const;
     int bendRangeValue() const;
     int activePages() const;                          // pages that LENGTH reaches
-    int stepUnder (juce::Point<int> panelPoint) const;       // the step whose value box is under this point (panel coordinates), or -1
+    int stepUnder (juce::Point<int> panelPoint) const;
+    int pageCellAt (juce::Point<int> panelPoint) const;
+    int tabCellAt (juce::Point<int> panelPoint) const;       // the step whose value box is under this point (panel coordinates), or -1
     void dragValue (int stepIndex, int tabIndex, float mouseY);
     double overviewFraction (const fg::Step&, int tabIndex) const;
 
@@ -155,7 +181,7 @@ public:
     std::function<void()> onDone;
     const std::vector<juce::String>& controlledParameterIds() const { return ids; }
 
-    static constexpr int kWidth = 640, kHeight = 154;
+    static constexpr int kWidth = 640, kHeight = 178, kTop = 8;      // kTop: room above the frame line for the title set into it
 
 private:
     struct Dial { juce::Slider slider; std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment; juce::String name; };
@@ -180,10 +206,10 @@ public:
     std::function<void()> onDone;
     const std::vector<juce::String>& controlledParameterIds() const { return ids; }
 
-    static constexpr int kWidth = 820, kHeight = 490;
+    static constexpr int kWidth = 820, kHeight = 514, kTop = 8;
 
 private:
-    struct Stepper { juce::Slider slider; std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment; juce::String name; };
+    struct Stepper { std::unique_ptr<StepperControl> control; juce::String name; };
     struct Toggle { juce::TextButton button; std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> attachment; };
     juce::AudioProcessorValueTreeState& state;
     std::vector<std::unique_ptr<Stepper>> steppers;       // MIDI channel, Slew CC, Mod CC, Base note
@@ -206,6 +232,7 @@ public:
     ~FractalGardenStyledPanel() override;
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;       // the live parts (header, tree, a few read-outs)
     void resized() override;
 
     // Called when the "Plain sliders" button is pressed; the editor swaps windows.
@@ -215,6 +242,11 @@ public:
     const std::vector<juce::String>& controlledParameterIds() const { return controlIds; }
 
     // ---- for the automatic checks and the preview pictures ----
+    // The rectangles (in panel units) that the timer redraws; everything else sits in the stored picture of the backdrop.
+    std::vector<juce::Rectangle<int>> liveAreas() const;
+    juce::Component& backdropComponent() { return *backdrop; }
+    void paintBackdropFor (juce::Graphics& g) const;          // the fixed artwork (for the checks and pictures)
+    float titleWidthNow() const;                               // the title as drawn, in panel units (checked)
     StepEditor& getStepEditor() { return *stepEditor; }
     int shownKnobMode() const { return shownMode; }
     KnobCard& visibleKnobCard (int slot) { return *knobCards[(std::size_t) (shownMode * 3 + slot)]; }
@@ -246,7 +278,7 @@ private:
     void timerCallback() override;
     int intParam (const char* id) const;
     float floatParam (const char* id) const;
-    void addMomentary (const char* id, const juce::String& label, float fontSize, juce::Rectangle<int> bounds, juce::Colour stripe = {});
+    void addMomentary (const char* id, const juce::String& label, float fontSize, juce::Rectangle<int> bounds, bool round = false);
     void addMenu (const char* id, juce::Rectangle<int> bounds);
     void stepLength (int delta);
     void syncState();
@@ -262,6 +294,14 @@ private:
     std::vector<std::unique_ptr<KnobCard>> knobCards;           // 9: Default 3, Micro Mutate 3, Performance 3
     std::vector<std::unique_ptr<MomentaryButton>> momentary;
     std::vector<std::unique_ptr<Menu>> menus;
+    struct Backdrop : juce::Component
+    {
+        explicit Backdrop (const FractalGardenStyledPanel& o) : owner (o) { setInterceptsMouseClicks (false, false); }
+        void paint (juce::Graphics& g) override { owner.paintBackdropFor (g); }
+        const FractalGardenStyledPanel& owner;
+    };
+    std::unique_ptr<Backdrop> backdrop;
+    void repaintLive();
     juce::TextButton plainSliders { "PLAIN SLIDERS" };
     juce::TextButton lengthDown { "<" }, lengthUp { ">" };
     juce::TextButton repeatEnds { "REPEAT ENDS" };

@@ -197,6 +197,7 @@ int main (int argc, char** argv)
         panel->setPreviewHeader ("LOGIC PLAYING 118.0 BPM", "STEP 3/16 PAGE 1 TRUNK", true);
         panel->setPreviewTree (0);
         panel->refreshNow(); letWindowThreadRun (50);
+        panel->getStepEditor().setPlayhead (2);        // (the housekeeping look above puts it back to "not playing")
         snapshotTo (*panel, outDir.getChildFile ("panel_A.png"));
 
         // Picture B: Performance, Mod tab (shapes), page 3, Pendulum with REPEAT ENDS
@@ -216,6 +217,7 @@ int main (int argc, char** argv)
         panel->setPreviewHeader ("LOGIC PLAYING 118.0 BPM", "STEP 19/24 PAGE 3 TRUNK", true);
         panel->setPreviewTree (0);
         panel->refreshNow(); letWindowThreadRun (50);
+        panel->getStepEditor().setPlayhead (18);
         snapshotTo (*panel, outDir.getChildFile ("panel_B.png"));
 
         // Picture C: Chance mix open
@@ -242,7 +244,7 @@ int main (int argc, char** argv)
         const char* titles[3][3] = { { "BRANCH", "PATH", "MUTATE" }, { "MICRO RATCHET", "MICRO SLEW", "MICRO MOD" }, { "RATCHET FX", "SLEW FX", "MUTATE FX" } };
         const char* ids[3][3] = { { fg::id::branch, fg::id::path, fg::id::mutate }, { fg::id::microRatchet, fg::id::microSlew, fg::id::microMod },
                                   { fg::id::perfRatchet, fg::id::perfSlew, fg::id::perfMutate } };
-        std::set<juce::uint32> accents;
+        std::set<juce::String> titleSets;
         for (int mode = 0; mode < 3; ++mode)
         {
             setParam (proc, fg::id::knobMode, (float) mode);
@@ -255,9 +257,9 @@ int main (int argc, char** argv)
                 expect (juce::String (card.getParameterId()) == ids[mode][slot], juce::String ("knob drives ") + ids[mode][slot]);
                 expect (card.isShowing() || ! editor.isShowing() || card.isVisible(), "knob card is visible");
             }
-            accents.insert (panel->visibleKnobCard (0).getAccent().getARGB());
+            titleSets.insert (panel->visibleKnobCard (0).getTitle() + panel->visibleKnobCard (1).getTitle() + panel->visibleKnobCard (2).getTitle());
         }
-        expect (accents.size() == 3, "the three Knob Modes have three different arc colours");
+        expect (titleSets.size() == 3, "the three Knob Modes show three different sets of knobs");
 
         // The Order slot
         for (int order = 0; order < fg::kNumOrders; ++order)
@@ -1936,6 +1938,177 @@ int main (int argc, char** argv)
             panel->refreshNow();
             snapshotTo (*panel, outDir.getChildFile ("fractal-garden-1-3-0.png"));
         }
+    }
+
+
+    // ---- 1.3.1: the "gold sections" restyle: every text fits, the title fits at every zoom, the live update is light ----
+    {
+        resetAll (proc);
+        FractalGardenEditor editor (proc);
+        editor.setSize (1200, 800);
+        auto* panel = editor.getStyledPanel();
+        panel->setTransform ({});
+        panel->setBounds (0, 0, 1200, 800);
+        panel->refreshNow();
+
+        // The title: measured, and then in the drawn pixels at five zooms (between the two ornament lines)
+        expect (panel->titleWidthNow() <= FgStyle::titleRight - FgStyle::titleLeft, "the title is " + juce::String (panel->titleWidthNow(), 1)
+                + " units wide, inside its " + juce::String (FgStyle::titleRight - FgStyle::titleLeft, 0) + " units");
+        for (float z : { 0.7f, 0.9f, 1.0f, 1.25f, 1.5f })
+        {
+            const int w = juce::roundToInt (1200.0f * z), h = juce::roundToInt (800.0f * z);
+            juce::Image img (juce::Image::ARGB, w, h, true);
+            { juce::Graphics g (img); g.addTransform (juce::AffineTransform::scale (z)); panel->paintBackdropFor (g); }
+            int left = w, right = -1;
+            for (int y = (int) (8.0f * z); y < (int) (46.0f * z); ++y)
+            {
+                const float uy = (float) y / z;
+                if (uy > 27.0f && uy < 33.0f) continue;                      // the ornament lines and their dots
+                for (int x = (int) (330.0f * z); x < (int) (870.0f * z); ++x)
+                    if (img.getPixelAt (x, y).getBrightness() > 0.2f) { left = std::min (left, x); right = std::max (right, x); }
+            }
+            expect (right >= 0 && (float) left >= FgStyle::titleLeft * z - 1.0f && (float) right <= FgStyle::titleRight * z + 1.0f,
+                    "title drawn inside its area at zoom " + juce::String (z, 2) + " (pixels " + juce::String (left) + " to " + juce::String (right)
+                    + " of " + juce::String (juce::roundToInt (FgStyle::titleLeft * z)) + " to " + juce::String (juce::roundToInt (FgStyle::titleRight * z)) + ")");
+        }
+
+        // Header lines
+        for (const char* s : { "LOGIC PLAYING 118.0 BPM", "LOGIC: NO TRANSPORT YET", "LOGIC STOPPED 120.0 BPM", "STEP 64/64 PAGE 8 BRANCH 7", "BAR 9999 BEAT 12" })
+            expect (FgStyle::textWidth (s, 11.0f, false, 1.5f) <= 318.0f, juce::String ("header line fits: ") + s);
+
+        // Menus, buttons, pills
+        {
+            std::vector<juce::ComboBox*> boxes; collect (*panel, boxes);
+            for (auto* box : boxes)
+                for (int i = 0; i < box->getNumItems(); ++i)
+                    expect (FgStyle::textWidth (box->getItemText (i), 11.0f, false, 1.0f) <= (float) box->getWidth() - 26.0f,
+                            "menu text fits: " + box->getItemText (i));
+            std::vector<juce::TextButton*> buttons; collect (*panel, buttons);
+            for (auto* b : buttons)
+            {
+                const auto& pr = b->getProperties();
+                if ((bool) pr.getWithDefault ("option", false)) continue;
+                const float size = pr.contains ("fontSize") ? (float) (double) pr["fontSize"] : 11.0f;
+                const float room = (bool) pr.getWithDefault ("round", false) ? (float) b->getWidth() - 46.0f : (float) b->getWidth() - 12.0f;
+                expect (FgStyle::textWidth (b->getButtonText(), size, false, (bool) pr.getWithDefault ("round", false) ? 1.6f : 1.0f) <= room,
+                        "button text fits: " + b->getButtonText());
+            }
+            std::vector<ChipSelector*> chips; collect (*panel, chips);
+            expect (chips.size() == 5, "the pills are found (" + juce::String ((int) chips.size()) + ")");
+            for (auto* c : chips)
+                expect (c->labelsFit(), juce::String ("pill labels fit: ") + c->getParameterId());
+        }
+
+        // The step editor: tab cells, note names, shapes, rates, readouts
+        {
+            const char* tabs[5] = { "NOTE", "GATE LENGTH", "SLEW", "RATCHET", "MOD" };
+            const float cells[5] = { 84.0f, 140.0f, 84.0f, 108.0f, 76.0f };
+            for (int i = 0; i < 5; ++i)
+                expect (FgStyle::textWidth (tabs[i], 11.0f, false, 1.2f) + 18.0f <= cells[i], juce::String ("tab fits: ") + tabs[i]);
+            float widest = 0.0f;
+            char nm[16];
+            for (int n = 0; n < 128; ++n)
+            {
+                fg::noteName (n, nm, sizeof nm);
+                for (const char* extra : { "", " +99c", " -99c" })
+                {
+                    const juce::String s = juce::String (nm) + extra;
+                    widest = std::max (widest, FgStyle::textWidth (s, s.length() < 9 ? 13.0f : 11.0f, true, 1.0f));
+                }
+            }
+            for (int i = 0; i < fg::kNumModShapes; ++i)
+                widest = std::max (widest, FgStyle::textWidth (fg::kModShapeNames[i], 13.0f, true, 1.0f));
+            expect (widest <= 118.0f, "step readouts fit their column (widest " + juce::String (widest, 1) + ")");
+            float rate = 0.0f;
+            for (int i = 0; i < fg::kNumModRates; ++i)
+                rate = std::max (rate, FgStyle::textWidth (fg::kModRateCaptions[i], 10.5f));
+            expect (rate <= 118.0f, "rate captions fit their column (widest " + juce::String (rate, 1) + ")");
+            expect (FgStyle::textWidth ("BEYOND LENGTH", 10.5f, false, 1.0f) <= 118.0f, "BEYOND LENGTH fits its column");
+        }
+
+        // Knob cards: every read-out and note, all nine knobs, many positions
+        {
+            const char* ids[3][3] = { { fg::id::branch, fg::id::path, fg::id::mutate }, { fg::id::microRatchet, fg::id::microSlew, fg::id::microMod },
+                                      { fg::id::perfRatchet, fg::id::perfSlew, fg::id::perfMutate } };
+            float widestRead = 0.0f, widestNote = 0.0f; bool fits = true; juce::String culprit;
+            for (int mode = 0; mode < 3; ++mode)
+            {
+                setParam (proc, fg::id::knobMode, (float) mode);
+                panel->refreshNow();
+                for (int slot = 0; slot < 3; ++slot)
+                    for (int b = 0; b < 8; ++b)
+                    {
+                        setParam (proc, fg::id::branch, (float) b / 7.0f);
+                        for (int v = 0; v <= 40; ++v)
+                        {
+                            if (std::string (ids[mode][slot]) != fg::id::branch)
+                                setParam (proc, ids[mode][slot], (float) v / 40.0f);
+                            auto& card = panel->visibleKnobCard (slot);
+                            const auto r = card.getReadoutText(), n = card.getNoteText();
+                            const float wr = FgStyle::widthOf (r, card.readoutFont (r)), wn = FgStyle::widthOf (n, card.noteFont (n));
+                            widestRead = std::max (widestRead, wr); widestNote = std::max (widestNote, wn);
+                            if (wr > KnobCard::kTextRoom + 0.5f || wn > KnobCard::kTextRoom + 0.5f) { fits = false; culprit = r + " / " + n; }
+                        }
+                    }
+            }
+            expect (fits, "every knob read-out and note fits its card (widest " + juce::String (widestRead, 1) + " / " + juce::String (widestNote, 1) + " of "
+                    + juce::String (KnobCard::kTextRoom, 0) + ") " + culprit);
+            resetAll (proc);
+            panel->refreshNow();
+        }
+
+        for (const char* s : { "+24 steps", "-24 steps", "+12 steps", "-12 steps" })
+            expect (FgStyle::textWidth (s, 11.0f, false, 1.0f) <= 64.0f, juce::String ("root read-out fits: ") + s);
+
+        // Pop-overs: the Chance mix names and the settings hints
+        {
+            for (const char* s : { "FWD", "BACK", "PEND", "PING-PONG", "RANDOM", "DRUNK", "SHORTEST", "LONGEST" })
+                expect (FgStyle::textWidth (s, 10.5f, false, 1.3f) <= (float) (ChanceMixPanel::kWidth - 32) / 8.0f - 4.0f, juce::String ("Chance mix name fits: ") + s);
+            expect (FgStyle::textWidth ("lit = this kind of edit makes the branches again (Mod edits always do; Unmutate and Pattern Load always do)", 10.5f) <= 770.0f,
+                    "the longest settings hint fits");
+            expect (314.0f + FgStyle::textWidth ("STRETCH repeats each step, CLONE repeats the whole pattern", 10.5f) <= (float) SettingsPanel::kWidth - 20.0f,
+                    "the resize hint fits");
+            expect (FgStyle::textWidth ("lit = included when RESEED ALL is pressed (the single RESEED buttons are not affected)", 10.5f) <= 770.0f, "the reseed hint fits");
+            for (const char* s : { "SHARE FAILED: THE FILE COULD NOT BE WRITTEN", "GRAB FAILED: THE SHARED FILE IS NOT READABLE", "GRABBED THE SHARED PATTERN (64 STEPS)", "SHARED FILE: NONE" })
+                expect (FgStyle::textWidth (s, 10.0f, false, 1.2f) <= 326.0f, juce::String ("shared-file text fits: ") + s);
+            for (const char* s : { "SLOT 16: 64 STEPS", "SLOT 1: EMPTY" })
+                expect (FgStyle::textWidth (s, 11.0f, false, 1.2f) <= 286.0f, juce::String ("pattern slot text fits: ") + s);
+        }
+
+        // The drawing cost: the 30-times-a-second update (only the live areas, over the stored picture) against drawing the whole panel
+        {
+            setParam (proc, fg::id::length, 8);
+            panel->getStepEditor().setPlayhead (2);
+            panel->setPreviewHeader ("LOGIC PLAYING 118.0 BPM", "STEP 3/8 PAGE 1 TRUNK", true);
+            panel->setPreviewTree (0);
+            panel->refreshNow(); letWindowThreadRun (50);
+            panel->getStepEditor().setPlayhead (2);
+            juce::Image img (juce::Image::ARGB, 1200, 800, true);
+            auto timeIt = [&] (const std::function<void()>& f)
+            {
+                double best = 1.0e9;
+                for (int t = 0; t < 7; ++t)
+                {
+                    const double t0 = juce::Time::getMillisecondCounterHiRes();
+                    for (int i = 0; i < 10; ++i) f();
+                    best = std::min (best, (juce::Time::getMillisecondCounterHiRes() - t0) / 10.0);
+                }
+                return best;
+            };
+            auto& bd = panel->backdropComponent();
+            bd.setBufferedToImage (false);
+            const double whole = timeIt ([&] { juce::Graphics g (img); panel->paintEntireComponent (g, true); });
+            bd.setBufferedToImage (true);
+            { juce::Graphics g (img); panel->paintEntireComponent (g, true); }          // fills the stored picture
+            juce::RectangleList<int> live;
+            for (auto r : panel->liveAreas()) live.add (r);
+            const double tick = timeIt ([&] { juce::Graphics g (img); g.reduceClipRegion (live); panel->paintEntireComponent (g, true); });
+            std::cout << "drawing cost: whole panel " << whole << " ms, one timer update " << tick << " ms (" << (int) (100.0 * tick / whole) << " % of the whole)" << std::endl;
+            expect (tick < 0.6 * whole, "the timer update (" + juce::String (tick, 2) + " ms) is lighter than 0.6 x drawing the whole panel (" + juce::String (whole, 2) + " ms)");
+            expect (tick < 6.0, "the timer update takes under 6 ms (" + juce::String (tick, 2) + " ms)");
+            panel->clearPreviewHeader();
+        }
+        resetAll (proc);
     }
 
     std::cout << "preview checks: " << (checks - failures) << " of " << checks << " passed" << std::endl;

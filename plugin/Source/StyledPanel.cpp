@@ -13,89 +13,8 @@ namespace
 {
     constexpr float kPi = juce::MathConstants<float>::pi;
 
-    float textWidth (const juce::Font& font, const juce::String& s)
-    {
-        juce::GlyphArrangement ga;
-        ga.addLineOfText (font, s, 0.0f, 0.0f);
-        return ga.getBoundingBox (0, -1, true).getWidth();
-    }
-
-    enum Anchor { anchorStart, anchorMiddle, anchorEnd };
-
-    // Draws text so that its vertical middle is at y (the pictures' drawing code does the same), starting at, centred on, or ending at x.
-    void drawAt (juce::Graphics& g, const juce::String& s, float x, float y, const juce::Font& font, juce::Colour colour, Anchor anchor = anchorStart)
-    {
-        g.setFont (font);
-        g.setColour (colour);
-        const float h = font.getHeight() * 1.6f, w = 900.0f;
-        switch (anchor)
-        {
-            case anchorStart:  g.drawText (s, juce::Rectangle<float> (x, y - h * 0.5f, w, h), juce::Justification::centredLeft, false); break;
-            case anchorMiddle: g.drawText (s, juce::Rectangle<float> (x - w * 0.5f, y - h * 0.5f, w, h), juce::Justification::centred, false); break;
-            case anchorEnd:    g.drawText (s, juce::Rectangle<float> (x - w, y - h * 0.5f, w, h), juce::Justification::centredRight, false); break;
-        }
-    }
-
-    void fillCard (juce::Graphics& g, juce::Rectangle<float> r)
-    {
-        const auto rr = r.reduced (0.5f);
-        g.setColour (card);
-        g.fillRoundedRectangle (rr, 8.0f);
-        g.setColour (cardEdge);
-        g.drawRoundedRectangle (rr, 8.0f, 1.0f);
-    }
-
-    void smallCard (juce::Graphics& g, int x, int y, int w, const juce::String& title, int h = 64)
-    {
-        fillCard (g, juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h));
-        drawAt (g, title, (float) x + 12.0f, (float) y + 15.0f, sans (12.5f, true, 0.12f), text);
-    }
-
-    // One chip (the pictures' "chip"): a small flat button that is lit in its own colour when selected.
-    void drawChip (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& label, bool selected, juce::Colour selectedColour,
-                   float fontSize, bool dim = false, bool hasDot = false, float radius = 5.0f)
-    {
-        juce::Colour fill = selected ? selectedColour : control;
-        const juce::Colour edge = selected ? mixColours (selectedColour, juce::Colours::white, 0.3f) : controlEdge;
-        if (dim && ! selected)
-            fill = mixColours (control, background, 0.4f);
-        const auto rr = r.reduced (0.5f);
-        g.setColour (fill);
-        g.fillRoundedRectangle (rr, radius);
-        g.setColour (edge);
-        g.drawRoundedRectangle (rr, radius, 1.0f);
-
-        const juce::Colour tc = selected ? background : (dim ? mixColours (muted, background, 0.45f) : text);
-        if (hasDot && ! selected)
-        {
-            g.setColour (selectedColour.withAlpha (dim ? 0.45f : 1.0f));
-            g.fillEllipse (r.getX() + 12.0f - 3.5f, r.getCentreY() - 3.5f, 7.0f, 7.0f);
-            drawAt (g, label, r.getCentreX() + 5.0f, r.getCentreY(), mono (fontSize, true), tc, anchorMiddle);
-        }
-        else
-            drawAt (g, label, r.getCentreX(), r.getCentreY(), mono (fontSize, true), tc, anchorMiddle);
-    }
-
-    juce::Point<float> polar (float cx, float cy, float r, float a)
-    {
-        return { cx + r * std::sin (a), cy - r * std::cos (a) };
-    }
-
     int roundedInt (float v) { return (int) std::lround (v); }
-
-    // The tab colours, in tab order: Note, Gate Length, Slew, Ratchet, Mod.
-    juce::Colour tabColour (int tab)
-    {
-        static const juce::Colour c[5] = { blue, green, gold, lilac, white };
-        return c[juce::jlimit (0, 4, tab)];
-    }
-    const char* const kTabNames[5] = { "NOTE", "GATE LENGTH", "SLEW", "RATCHET", "MOD" };
-
-    juce::Colour modeColour (int mode)
-    {
-        static const juce::Colour c[3] = { blue, green, rose };
-        return c[juce::jlimit (0, 2, mode)];
-    }
+    juce::String utf8 (const char* s) { return juce::String::fromUTF8 (s); }
 
     // What a step's Mod output does over the step in Shapes mode (the engine's own curve: shape and rate together, an OFF step is flat 0).
     void drawShape (juce::Graphics& g, const fg::Step& step, float x, float y, float w, float h, juce::Colour colour)
@@ -112,20 +31,29 @@ namespace
             if (k == 0) p.startNewSubPath (px, py); else p.lineTo (px, py);
         }
         g.setColour (colour);
-        g.strokePath (p, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
     int readInt (juce::AudioProcessorValueTreeState& s, const char* id)
     {
         return roundedInt (s.getRawParameterValue (id)->load());
     }
+
+    // The step editor's geometry (panel units), from the approved mock-up.
+    constexpr float kColX0 = 40.0f, kColPitch = 141.0f, kColW = 130.0f;       // the eight step columns
+    constexpr float kBoxY = 174.5f, kBoxH = 99.0f;                            // a step's value box
+    constexpr float kOvX = 352.0f, kOvY = 112.0f, kOvW = 805.0f, kOvH = 26.0f; // the overview strip of all 64 steps
+    constexpr float kTabX = 40.0f, kTabY = 82.0f, kTabH = 24.0f;
+    constexpr float kTabCells[5] = { 84.0f, 140.0f, 84.0f, 108.0f, 76.0f };
+    constexpr float kPageX = 84.0f, kPageY = 114.0f, kPageW = 240.0f, kPageH = 22.0f;
+    const char* const kTabNames[5] = { "NOTE", "GATE LENGTH", "SLEW", "RATCHET", "MOD" };
 }
 
 //==============================================================================
 // ChipSelector
 ChipSelector::ChipSelector (juce::AudioProcessorValueTreeState& apvts, const char* id, const juce::StringArray& chipLabels,
-                            float size, int width, int step, std::vector<juce::Colour> chipColours)
-    : parameterId (id), labels (chipLabels), fontSize (size), chipWidth (width), pitch (step), colours (std::move (chipColours))
+                            std::vector<float> cellWidths, float size, float space)
+    : parameterId (id), labels (chipLabels), cells (std::move (cellWidths)), fontSize (size), spacing (space)
 {
     parameter = dynamic_cast<juce::AudioParameterChoice*> (apvts.getParameter (id));
     jassert (parameter != nullptr);
@@ -139,12 +67,33 @@ ChipSelector::ChipSelector (juce::AudioProcessorValueTreeState& apvts, const cha
 
 int ChipSelector::indexAt (juce::Point<int> p) const
 {
-    if (p.y < 0 || p.y >= getHeight() || p.x < 0)
+    if (p.y < 0 || p.y >= getHeight() || p.x < 0 || p.x >= getWidth() || labels.isEmpty())
         return -1;
-    const int i = p.x / pitch;
-    if (i >= labels.size() || p.x - i * pitch >= chipWidth)
-        return -1;
-    return i;
+    float total = 0.0f;
+    for (int i = 0; i < labels.size(); ++i)
+        total += i < (int) cells.size() ? cells[(std::size_t) i] : 1.0f;
+    float x = 0.0f;
+    for (int i = 0; i < labels.size(); ++i)
+    {
+        x += (i < (int) cells.size() ? cells[(std::size_t) i] : 1.0f) / total * (float) getWidth();
+        if ((float) p.x < x)
+            return i;
+    }
+    return labels.size() - 1;
+}
+
+bool ChipSelector::labelsFit() const
+{
+    float total = 0.0f;
+    for (int i = 0; i < labels.size(); ++i)
+        total += i < (int) cells.size() ? cells[(std::size_t) i] : 1.0f;
+    for (int i = 0; i < labels.size(); ++i)
+    {
+        const float cw = (i < (int) cells.size() ? cells[(std::size_t) i] : 1.0f) / total * (float) getWidth();
+        if (textWidth (labels[i], fontSize, false, spacing) + 18.0f > cw)
+            return false;
+    }
+    return true;
 }
 
 void ChipSelector::select (int index)
@@ -160,23 +109,65 @@ void ChipSelector::mouseDown (const juce::MouseEvent& e)
 
 void ChipSelector::paint (juce::Graphics& g)
 {
-    for (int i = 0; i < labels.size(); ++i)
+    drawPill (g, getLocalBounds().toFloat(), labels, selected, -1, cells, fontSize, spacing);
+}
+
+//==============================================================================
+// StepperControl
+StepperControl::StepperControl (juce::AudioProcessorValueTreeState& apvts, const char* id)
+{
+    parameter = apvts.getParameter (id);
+    jassert (parameter != nullptr);
+    attachment = std::make_unique<juce::ParameterAttachment> (*parameter, [this] (float v)
     {
-        const juce::Colour c = i < (int) colours.size() ? colours[(std::size_t) i] : amber;
-        drawChip (g, juce::Rectangle<float> ((float) (i * pitch), 0.0f, (float) chipWidth, (float) getHeight()), labels[i], i == selected, c, fontSize);
-    }
+        value = roundedInt (v);
+        repaint();
+        if (auto* p = getParentComponent()) p->repaint();       // the hints under the steppers follow the value
+    });
+    attachment->sendInitialUpdate();
+}
+
+void StepperControl::nudge (int delta)
+{
+    if (attachment == nullptr) return;
+    const auto range = parameter->getNormalisableRange();
+    const float next = juce::jlimit (range.start, range.end, (float) (value + delta));
+    attachment->setValueAsCompleteGesture (next);
+}
+
+void StepperControl::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.x < 30) nudge (-1);
+    else if (e.x >= getWidth() - 30) nudge (+1);
+}
+
+void StepperControl::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
+{
+    nudge (w.deltaY > 0.0f ? 1 : (w.deltaY < 0.0f ? -1 : 0));
+}
+
+void StepperControl::paint (juce::Graphics& g)
+{
+    const auto b = getLocalBounds().toFloat();
+    const auto r = b.reduced (0.5f);
+    g.setColour (gold());
+    g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 0.7f);
+    g.fillRect (30.0f, 1.0f, 0.7f, b.getHeight() - 2.0f);
+    g.fillRect (b.getWidth() - 30.0f, 1.0f, 0.7f, b.getHeight() - 2.0f);
+    textAt (g, "-", 15.0f, b.getHeight() * 0.5f + 4.5f, text(), 12.0f);
+    textAt (g, juce::String (value), b.getWidth() * 0.5f, b.getHeight() * 0.5f + 5.0f, text(), 14.0f, juce::Justification::centred, true);
+    textAt (g, "+", b.getWidth() - 15.0f, b.getHeight() * 0.5f + 4.5f, text(), 12.0f);
 }
 
 //==============================================================================
 // KnobCard
-KnobCard::KnobCard (juce::AudioProcessorValueTreeState& apvts, const char* id, const juce::String& cardTitle, juce::Colour accentColour,
-                    std::function<juce::String (double)> readoutFn, std::function<juce::String()> noteFn, std::vector<double> markList)
-    : parameterId (id), title (cardTitle), accent (accentColour), readout (std::move (readoutFn)), note (std::move (noteFn)), marks (std::move (markList))
+KnobCard::KnobCard (juce::AudioProcessorValueTreeState& apvts, const char* id, const juce::String& cardTitle,
+                    std::function<juce::String (double)> readoutFn, std::function<juce::String()> noteFn)
+    : parameterId (id), title (cardTitle), readout (std::move (readoutFn)), note (std::move (noteFn))
 {
     slider.setSliderStyle (juce::Slider::RotaryVerticalDrag);
     slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     slider.setRotaryParameters (1.25f * kPi, 2.75f * kPi, true);
-    slider.getProperties().set (arcColourProperty, (juce::int64) accent.getARGB());
     slider.onValueChange = [this] { repaint(); };
     attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (apvts, id, slider);
     addAndMakeVisible (slider);
@@ -184,30 +175,46 @@ KnobCard::KnobCard (juce::AudioProcessorValueTreeState& apvts, const char* id, c
 
 void KnobCard::resized()
 {
-    slider.setBounds (52, 49, 104, 104);
+    slider.setBounds (getWidth() / 2 - 33, 1, 66, 66);
+}
+
+juce::Font KnobCard::readoutFont (const juce::String& s) const
+{
+    float size = 11.0f;
+    while (size > 8.5f && textWidth (s, size) > kTextRoom)
+        size -= 0.25f;
+    return font (size);
+}
+
+juce::Font KnobCard::noteFont (const juce::String& s) const
+{
+    float size = 10.5f, spacing = 1.0f;
+    while (size > 8.0f && widthOf (s, font (size, false, spacing)) > kTextRoom)
+    {
+        size -= 0.25f;
+        spacing = juce::jmax (0.3f, spacing - 0.05f);
+    }
+    return font (size, false, spacing);
 }
 
 void KnobCard::paint (juce::Graphics& g)
 {
-    fillCard (g, getLocalBounds().toFloat());
-    const float w = (float) getWidth();
-    drawAt (g, title, w * 0.5f, 21.0f, sans (16.5f, true, 0.12f), text, anchorMiddle);
-
-    const float cx = w * 0.5f, cy = 101.0f;
-    for (double m : marks)
-    {
-        const float a = 1.25f * kPi + (float) m * 1.5f * kPi;
-        const auto p0 = polar (cx, cy, 57.0f, a), p1 = polar (cx, cy, 63.0f, a);
-        g.setColour (muted);
-        g.drawLine (p0.x, p0.y, p1.x, p1.y, 1.8f);
-    }
-
+    const float cx = (float) getWidth() * 0.5f;
+    textAt (g, title, cx, 86.0f, text(), 11.0f, juce::Justification::centred, false, 2.0f);
     const juce::String r = readout (slider.getValue());
-    float size = 18.0f;
-    while (size > 12.0f && textWidth (mono (size), r) > w - 14.0f)
-        size -= 0.5f;
-    drawAt (g, r, w * 0.5f, 169.0f, mono (size), accent, anchorMiddle);
-    drawAt (g, note(), w * 0.5f, 198.0f, sans (13.5f), muted, anchorMiddle);
+    {
+        const auto f = readoutFont (r);
+        g.setColour (muted());
+        g.setFont (f);
+        g.drawText (r, juce::Rectangle<float> (cx - 100.0f, 101.0f - f.getAscent(), 200.0f, f.getHeight()), juce::Justification::centred, false);
+    }
+    const juce::String n = note();
+    {
+        const auto f = noteFont (n);
+        g.setColour (muted().withAlpha (0.8f));
+        g.setFont (f);
+        g.drawText (n, juce::Rectangle<float> (cx - 100.0f, 116.0f - f.getAscent(), 200.0f, f.getHeight()), juce::Justification::centred, false);
+    }
 }
 
 //==============================================================================
@@ -253,6 +260,29 @@ void StepEditor::refresh()
     }
 }
 
+// The column and the overview bar of a step on the page that is showing (panel coordinates).
+juce::Array<juce::Rectangle<int>> StepEditor::playheadAreas (int step) const
+{
+    juce::Array<juce::Rectangle<int>> a;
+    if (step < 0 || step >= fg::kNumSteps)
+        return a;
+    const float pitch = kOvW / 64.0f;
+    a.add ({ (int) (kOvX + (float) step * pitch) - 2, (int) kOvY - 3, (int) pitch + 5, (int) kOvH + 7 });
+    const int c = step - page() * 8;
+    if (c >= 0 && c < 8)
+        a.add ({ (int) (kColX0 + (float) c * kColPitch) - 3, 150, (int) kColW + 7, 190 });
+    return a;
+}
+
+void StepEditor::setPlayhead (int step)
+{
+    if (step == playhead)
+        return;
+    for (auto r : playheadAreas (playhead)) repaint (r.translated (-kX, -kY));
+    playhead = step;
+    for (auto r : playheadAreas (playhead)) repaint (r.translated (-kX, -kY));
+}
+
 double StepEditor::overviewFraction (const fg::Step& s, int tabIndex) const
 {
     switch (tabIndex)
@@ -267,94 +297,86 @@ double StepEditor::overviewFraction (const fg::Step& s, int tabIndex) const
 
 void StepEditor::paint (juce::Graphics& g)
 {
-    g.addTransform (juce::AffineTransform::translation ((float) -kX, (float) -kY));    // draw in panel coordinates, like the mockup
-    fillCard (g, juce::Rectangle<float> ((float) kX, (float) kY, (float) kW, (float) kH));
+    g.addTransform (juce::AffineTransform::translation ((float) -kX, (float) -kY));    // draw in panel coordinates, like the mock-up
 
     const auto data = proc.getSteps();
     const int tb = tab(), pg = page(), len = length();
     const bool shapesMode = modMode() == 0;
-    const juce::Colour tabCol = tabColour (tb);
 
-    // Tabs
-    for (int i = 0; i < 5; ++i)
-        drawChip (g, { (float) (64 + i * 134), 100.0f, 128.0f, 32.0f }, kTabNames[i], i == tb, tabColour (i), 13.0f, false, true);
-    drawAt (g, "MOD OUT", 752.0f, 116.0f, mono (12.0f), muted);
+    // The tab pill and the page pill (the page numbers that LENGTH does not reach are dim)
+    {
+        juce::StringArray tabs, pages;
+        for (auto* n : kTabNames) tabs.add (n);
+        for (int i = 1; i <= 8; ++i) pages.add (juce::String (i));
+        drawPill (g, { kTabX, kTabY, 492.0f, kTabH }, tabs, tb, -1, std::vector<float> (kTabCells, kTabCells + 5));
+        drawPill (g, { kPageX, kPageY, kPageW, kPageH }, pages, pg, activePages());
+        textAt (g, "MOD OUT", 700.0f, 98.0f, goldText(), 11.0f, juce::Justification::centredLeft, false, 1.5f);
+        textAt (g, "PAGE", 40.0f, 129.0f, goldText(), 11.0f, juce::Justification::centredLeft, false, 1.5f);
+    }
 
-    // Page chips
-    drawAt (g, "PAGE", 64.0f, 154.0f, mono (12.0f), muted);
-    const int pagesActive = activePages();
-    for (int p = 0; p < 8; ++p)
-        drawChip (g, { (float) (106 + p * 46), 142.0f, 42.0f, 24.0f }, juce::String (p + 1), p == pg, amber, 13.0f, p >= pagesActive);
-
-    // Overview of all 64 steps
-    const float ox = 494.0f, oy = 142.0f, ow = 642.0f, oh = 24.0f, pitch = ow / 64.0f;
+    // Overview of all 64 steps; the first eight of the page that is showing are framed
+    const float pitch = kOvW / 64.0f;
     for (int s = 0; s < 64; ++s)
     {
         const bool beyond = s >= len;
         const auto& st = data.steps[(std::size_t) s];
-        const float x = ox + (float) s * pitch;
+        const float x = kOvX + (float) s * pitch;
         if (beyond)
         {
-            g.setColour (muted.withAlpha (0.25f));
-            g.fillRoundedRectangle (x + 1.0f, oy + oh - 3.0f, pitch - 2.2f, 2.5f, 1.0f);
+            g.setColour (muted().withAlpha (0.25f));
+            g.fillRoundedRectangle (x + 1.0f, kOvY + kOvH - 3.0f, pitch - 2.2f, 2.0f, 1.0f);
         }
         else
         {
-            const float hh = juce::jmax (2.0f, (float) overviewFraction (st, tb) * (oh - 4.0f));
-            const juce::Colour col = s == playhead ? teal : tabCol;
-            g.setColour (col.withAlpha (st.on ? 1.0f : 0.35f));
-            g.fillRoundedRectangle (x + 1.0f, oy + oh - 2.0f - hh, pitch - 2.2f, hh, 1.5f);
+            const float hh = juce::jmax (2.0f, (float) overviewFraction (st, tb) * (kOvH - 4.0f));
+            g.setColour ((s == playhead ? lamp() : text()).withAlpha (s == playhead ? 1.0f : (st.on ? 0.45f : 0.18f)));
+            g.fillRoundedRectangle (x + 1.0f, kOvY + kOvH - 2.0f - hh, pitch - 2.2f, hh, 1.2f);
         }
     }
-    g.setColour (amber);
-    g.drawRoundedRectangle (ox + (float) pg * 8.0f * pitch - 1.0f + 0.5f, oy - 2.0f + 0.5f, 8.0f * pitch + 2.0f - 1.0f, oh + 4.0f - 1.0f, 4.0f, 1.6f);
+    g.setColour (gold());
+    g.drawRoundedRectangle (kOvX + (float) pg * 8.0f * pitch - 1.0f + 0.5f, kOvY - 2.0f + 0.5f, 8.0f * pitch + 1.0f, kOvH + 3.0f, 4.0f, 0.9f);
 
     // The eight step columns
     for (int c = 0; c < 8; ++c)
     {
         const int s = pg * 8 + c;
-        const float x = (float) (64 + c * 134);
+        const float x = kColX0 + (float) c * kColPitch;
         const bool beyond = s >= len, playing = s == playhead;
         const auto& st = data.steps[(std::size_t) s];
         const bool on = st.on;
         const float dimf = beyond ? 0.35f : 1.0f;
 
-        drawAt (g, "STEP", x + 4.0f, 185.0f, mono (12.0f), muted.withAlpha (dimf));
-        drawAt (g, juce::String (s + 1), x + 44.0f, 185.0f, mono (18.0f, true), (playing ? teal : text).withAlpha (dimf));
+        textAt (g, "STEP", x + 2.0f, 164.0f, muted().withAlpha (dimf), 11.0f, juce::Justification::centredLeft, false, 1.5f);
+        textAt (g, juce::String (s + 1), x + 44.0f, 165.0f, (playing ? lampText() : text()).withAlpha (dimf), 14.0f, juce::Justification::centredLeft, true);
 
-        const juce::Rectangle<float> well (x, 198.0f, 128.0f, 110.0f);
-        g.setColour (FgStyle::well.withAlpha (beyond ? 0.55f : 1.0f));
-        g.fillRoundedRectangle (well.reduced (0.5f), 6.0f);
-        g.setColour ((playing ? teal : cardEdge).withAlpha (beyond ? 0.55f : 1.0f));
-        g.drawRoundedRectangle (well.reduced (0.5f), 6.0f, playing ? 1.6f : 1.0f);
-        if (tb == 0)
-        {
-            g.setColour (cardEdge.withAlpha (dimf));
-            for (int k = 1; k < 5; ++k)
-                g.drawLine (x + 6.0f, 198.0f + 110.0f * (float) k / 5.0f, x + 122.0f, 198.0f + 110.0f * (float) k / 5.0f, 1.0f);
-        }
+        const auto box = juce::Rectangle<float> (x + 0.5f, kBoxY, kColW - 1.0f, kBoxH);
+        g.setColour ((playing ? lamp() : gold()).withAlpha (playing ? 1.0f : (beyond ? 0.3f : 0.7f)));
+        g.drawRoundedRectangle (box, 6.0f, playing ? 1.3f : 0.8f);
 
         juce::String readout = "-";
         if (! beyond)
         {
+            if (tb == 0)
+            {
+                g.setColour (gold().withAlpha (0.18f));
+                for (int k = 1; k < 5; ++k)
+                    g.fillRect (x + 6.0f, kBoxY + kBoxH * (float) k / 5.0f - 0.25f, kColW - 12.0f, 0.5f);
+            }
             if (tb == 4 && shapesMode)
             {
-                const juce::Colour col = on ? tabCol : mixColours (tabCol, background, 0.75f);
-                drawShape (g, st, x + 16.0f, 216.0f, 96.0f, 58.0f, col);
-                drawAt (g, on ? fg::kModRateCaptions[st.modRate] : "0 V", x + 64.0f, 294.0f, mono (11.5f),
-                        on ? muted : mixColours (muted, background, 0.5f), anchorMiddle);
+                drawShape (g, st, x + 16.0f, kBoxY + 10.0f, 98.0f, 56.0f, text().withAlpha (on ? 0.9f : 0.35f));
+                textAt (g, on ? fg::kModRateCaptions[st.modRate] : "0 V", x + 65.0f, kBoxY + kBoxH - 12.0f, muted().withAlpha (on ? 1.0f : 0.5f), 10.5f);
                 readout = fg::kModShapeNames[st.modShape];
             }
             else
             {
                 const double frac = overviewFraction (st, tb);
-                const float bh = juce::jmax (6.0f, (float) frac * (110.0f - 8.0f));
-                const float by = 198.0f + 110.0f - 4.0f - bh;
-                const juce::Colour col = on ? tabCol : mixColours (tabCol, background, 0.7f);
-                g.setColour (col.withAlpha (on ? 0.35f : 0.5f));
-                g.fillRoundedRectangle (x + 22.0f, by, 128.0f - 44.0f, bh, 3.0f);
-                g.setColour (col);
-                g.fillRoundedRectangle (x + 22.0f, by, 128.0f - 44.0f, 4.0f, 2.0f);
+                const float bh = juce::jmax (6.0f, (float) frac * (kBoxH - 8.0f));
+                const float by = kBoxY + kBoxH - 4.0f - bh;
+                g.setColour (text().withAlpha (on ? 0.12f : 0.06f));
+                g.fillRoundedRectangle (x + 22.0f, by, 86.0f, bh, 2.0f);
+                g.setColour (text().withAlpha (on ? 0.9f : 0.35f));
+                g.fillRoundedRectangle (x + 22.0f, by, 86.0f, 2.2f, 1.0f);
                 char nm[16];
                 switch (tb)
                 {
@@ -379,31 +401,41 @@ void StepEditor::paint (juce::Graphics& g)
             }
         }
 
-        if (beyond)
-            drawAt (g, "-", x + 64.0f, 323.0f, mono (18.0f), muted.withAlpha (0.35f), anchorMiddle);
-        else
-            drawAt (g, readout, x + 64.0f, 323.0f, mono (readout.length() < 9 ? 18.0f : 15.0f),
-                    on ? amber : mixColours (amber, background, 0.6f), anchorMiddle);
+        const float rs = readout.length() < 9 ? 13.0f : 11.0f;
+        textAt (g, readout, x + 65.0f, 296.0f, beyond ? faint() : (on ? text() : faint()), rs, juce::Justification::centred, true, 1.0f);
 
-        // ON / OFF button
-        const juce::Rectangle<float> b (x, 340.0f, 128.0f, 28.0f);
+        // The ON / OFF switch
+        g.setColour (gold().withAlpha (beyond ? 0.3f : 1.0f));
+        g.drawRoundedRectangle (x + 0.5f, 308.5f, kColW - 1.0f, 21.0f, 10.5f, 0.7f);
         if (beyond)
-        {
-            g.setColour (mixColours (control, background, 0.4f));
-            g.fillRoundedRectangle (b.reduced (0.5f), 6.0f);
-            g.setColour (mixColours (controlEdge, background, 0.5f));
-            g.drawRoundedRectangle (b.reduced (0.5f), 6.0f, 1.0f);
-            drawAt (g, "BEYOND LENGTH", x + 64.0f, 354.0f, mono (11.0f), muted.withAlpha (0.45f), anchorMiddle);
-        }
+            textAt (g, "BEYOND LENGTH", x + 65.0f, 323.0f, muted().withAlpha (0.45f), 10.5f, juce::Justification::centred, false, 1.0f);
         else
         {
-            g.setColour (on ? amber : control);
-            g.fillRoundedRectangle (b.reduced (0.5f), 6.0f);
-            g.setColour (on ? mixColours (amber, juce::Colours::white, 0.3f) : controlEdge);
-            g.drawRoundedRectangle (b.reduced (0.5f), 6.0f, 1.0f);
-            drawAt (g, on ? "ON" : "OFF", x + 64.0f, 354.0f, sans (13.5f, true, 0.05f), on ? background : text, anchorMiddle);
+            drawLamp (g, x + 22.0f, 319.0f, on, on ? 3.2f : 3.0f);
+            textAt (g, on ? "ON" : "OFF", x + 70.0f, 323.0f, on ? text() : muted(), 11.0f, juce::Justification::centred, false, 1.3f);
         }
     }
+}
+
+int StepEditor::tabCellAt (juce::Point<int> p) const
+{
+    if ((float) p.y < kTabY || (float) p.y >= kTabY + kTabH)
+        return -1;
+    float x = kTabX;
+    for (int i = 0; i < 5; ++i)
+    {
+        if ((float) p.x >= x && (float) p.x < x + kTabCells[i])
+            return i;
+        x += kTabCells[i];
+    }
+    return -1;
+}
+
+int StepEditor::pageCellAt (juce::Point<int> p) const
+{
+    if ((float) p.y < kPageY || (float) p.y >= kPageY + kPageH || (float) p.x < kPageX || (float) p.x >= kPageX + kPageW)
+        return -1;
+    return (int) (((float) p.x - kPageX) / (kPageW / 8.0f));
 }
 
 void StepEditor::dragValue (int stepIndex, int tabIndex, float mouseY)
@@ -418,7 +450,7 @@ void StepEditor::dragValue (int stepIndex, int tabIndex, float mouseY)
         repaint();
         return;
     }
-    setValue (stepIndex, tabIndex, 1.0f - juce::jlimit (0.0f, 1.0f, (mouseY - 198.0f - 4.0f) / (110.0f - 8.0f)));
+    setValue (stepIndex, tabIndex, 1.0f - juce::jlimit (0.0f, 1.0f, (mouseY - kBoxY - 4.0f) / (kBoxH - 8.0f)));
 }
 
 void StepEditor::setValue (int stepIndex, int tabIndex, float fraction)
@@ -484,34 +516,33 @@ void StepEditor::mouseDown (const juce::MouseEvent& e)
     const auto p = e.getPosition() + juce::Point<int> (kX, kY);        // panel coordinates
     dragStep = -1;
 
-    for (int i = 0; i < 5; ++i)
-        if (juce::Rectangle<int> (64 + i * 134, 100, 128, 32).contains (p)) { selectTab (i); return; }
-    for (int pg = 0; pg < 8; ++pg)
-        if (juce::Rectangle<int> (106 + pg * 46, 142, 42, 24).contains (p))
-        {
-            if (pg < activePages())             // a page that LENGTH does not reach cannot be chosen
-                selectPage (pg);
-            return;
-        }
-    if (juce::Rectangle<int> (494, 142, 642, 24).contains (p))
+    if (const int t = tabCellAt (p); t >= 0) { selectTab (t); return; }
+    if (const int pg = pageCellAt (p); pg >= 0)
     {
-        selectPage (juce::jlimit (0, activePages() - 1, (int) ((float) (p.x - 494) / (642.0f / 64.0f) / 8.0f)));
+        if (pg < activePages())             // a page that LENGTH does not reach cannot be chosen
+            selectPage (pg);
+        return;
+    }
+    if (juce::Rectangle<float> (kOvX, kOvY - 2.0f, kOvW, kOvH + 4.0f).contains (p.toFloat()))
+    {
+        selectPage (juce::jlimit (0, activePages() - 1, (int) (((float) p.x - kOvX) / (kOvW / 64.0f) / 8.0f)));
         return;
     }
 
     for (int c = 0; c < 8; ++c)
     {
-        const int s = page() * 8 + c, x = 64 + c * 134;
+        const int s = page() * 8 + c;
+        const float x = kColX0 + (float) c * kColPitch;
         if (s >= length())
             continue;
-        if (juce::Rectangle<int> (x, 340, 128, 28).contains (p)) { toggleStep (s); return; }
-        if (juce::Rectangle<int> (x, 198, 128, 110).contains (p))
+        if (juce::Rectangle<float> (x, 306.0f, kColW, 26.0f).contains (p.toFloat())) { toggleStep (s); return; }
+        if (juce::Rectangle<float> (x, kBoxY - 0.5f, kColW, kBoxH + 1.0f).contains (p.toFloat()))
         {
             if (tab() == 4 && modMode() == 0)             // Mod, Shapes: a click goes to the next shape; the caption strip at the bottom, to the next rate
             {                                             // (shift or right click goes back one)
                 auto st = proc.getSteps().steps[(std::size_t) s];
                 const int dir = (e.mods.isShiftDown() || e.mods.isPopupMenu()) ? -1 : 1;
-                if (p.y >= 280)
+                if ((float) p.y >= kBoxY + kBoxH - 24.0f)
                     st.modRate = (std::uint8_t) ((st.modRate + dir + fg::kNumModRates) % fg::kNumModRates);
                 else
                     st.modShape = (std::uint8_t) ((st.modShape + dir + fg::kNumModShapes) % fg::kNumModShapes);
@@ -571,8 +602,9 @@ int StepEditor::stepUnder (juce::Point<int> p) const
 {
     for (int c = 0; c < 8; ++c)
     {
-        const int s = page() * 8 + c, x = 64 + c * 134;
-        if (s < length() && juce::Rectangle<int> (x, 198, 128, 110).contains (p))
+        const int s = page() * 8 + c;
+        const float x = kColX0 + (float) c * kColPitch;
+        if (s < length() && juce::Rectangle<float> (x, kBoxY - 0.5f, kColW, kBoxH + 1.0f).contains (p.toFloat()))
             return s;
     }
     return -1;
@@ -617,7 +649,7 @@ ChanceMixPanel::ChanceMixPanel (juce::AudioProcessorValueTreeState& apvts)
         ids.push_back (paramIds[i]);
         dials.push_back (std::move (d));
     }
-    done.getProperties().set ("fontSize", 12.0);
+    done.getProperties().set ("fontSize", 11.0);
     done.onClick = [this] { if (onDone) onDone(); };
     addAndMakeVisible (done);
 }
@@ -628,31 +660,28 @@ void ChanceMixPanel::resized()
     for (int i = 0; i < 8; ++i)
     {
         const int cx = (int) std::lround (16.0f + cw * (float) i + cw * 0.5f);
-        dials[(std::size_t) i]->slider.setBounds (cx - 27, 70 - 27, 54, 54);
+        dials[(std::size_t) i]->slider.setBounds (cx - 30, kTop + 82 - 30, 60, 60);
     }
-    done.setBounds (kWidth - 76, 8, 64, 24);
+    done.setBounds (kWidth - 84, kTop + 12, 68, 22);
 }
 
 void ChanceMixPanel::paint (juce::Graphics& g)
 {
-    const auto r = getLocalBounds().toFloat().reduced (0.75f);
-    g.setColour (juce::Colour (0xff1d2024));
-    g.fillRoundedRectangle (r, 8.0f);
-    g.setColour (amber);
-    g.drawRoundedRectangle (r, 8.0f, 1.5f);
-
-    drawAt (g, "CHANCE MIX", 16.0f, 18.0f, sans (14.5f, true, 0.12f), text);
-    drawAt (g, "weights: how often each order is picked  |  run: steps before it switches", (float) kWidth - 92.0f, 18.0f, sans (11.5f), muted, anchorEnd);
+    g.fillAll (panel());
+    g.addTransform (juce::AffineTransform::translation (0.0f, (float) kTop));
+    drawFrame (g, 0.5f, 0.5f, (float) kWidth - 1.0f, (float) (kHeight - kTop) - 1.0f, "CHANCE MIX");
+    textAt (g, utf8 ("weights: how often each order is picked  \xc2\xb7  run: steps before it switches"), (float) kWidth - 100.0f, 30.0f, muted(), 10.5f,
+            juce::Justification::centredRight);
 
     const float cw = (float) (kWidth - 32) / 8.0f;
     for (int i = 0; i < 8; ++i)
     {
         const float cx = 16.0f + cw * (float) i + cw * 0.5f;
-        drawAt (g, dials[(std::size_t) i]->name, cx, 108.0f, sans (11.5f, true, 0.05f), text, anchorMiddle);
-        drawAt (g, juce::String (roundedInt ((float) dials[(std::size_t) i]->slider.getValue())), cx, 128.0f, mono (15.0f), amber, anchorMiddle);
+        textAt (g, dials[(std::size_t) i]->name, cx, 129.0f, text(), 10.5f, juce::Justification::centred, false, 1.3f);
+        textAt (g, juce::String (roundedInt ((float) dials[(std::size_t) i]->slider.getValue())), cx, 144.0f, muted(), 11.0f);
     }
-    g.setColour (cardEdge);
-    g.drawLine (16.0f + cw * 6.0f, 44.0f, 16.0f + cw * 6.0f, 136.0f, 1.5f);
+    g.setColour (gold().withAlpha (0.5f));
+    g.fillRect (16.0f + cw * 6.0f - 0.35f, 50.0f, 0.7f, 106.0f);
 }
 
 //==============================================================================
@@ -667,6 +696,8 @@ namespace
     constexpr const char* kRegenIds[9]     = { fg::id::regenNote, fg::id::regenGate, fg::id::regenSlew, fg::id::regenRatchet, fg::id::regenStepOnOff,
                                                fg::id::regenLength, fg::id::regenResize, fg::id::regenRotate, fg::id::regenTranspose };
     constexpr const char* kRegenNames[9]   = { "NOTE", "GATE", "SLEW", "RATCHET", "ON / OFF", "LENGTH", "RESIZE", "ROTATE", "TRANSPOSE" };
+
+    float optionWidth (const char* label) { return 17.0f + textWidth (label, 11.0f, false, 1.3f) + 6.0f; }
 }
 
 SettingsPanel::SettingsPanel (juce::AudioProcessorValueTreeState& apvts) : state (apvts)
@@ -675,21 +706,17 @@ SettingsPanel::SettingsPanel (juce::AudioProcessorValueTreeState& apvts) : state
     {
         auto st = std::make_unique<Stepper>();
         st->name = kStepperNames[i];
-        st->slider.setSliderStyle (juce::Slider::IncDecButtons);
-        st->slider.setIncDecButtonsMode (juce::Slider::incDecButtonsNotDraggable);
-        st->slider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 64, 28);
-        st->slider.onValueChange = [this] { repaint(); };
-        st->attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (apvts, kStepperIds[i], st->slider);
-        addAndMakeVisible (st->slider);
+        st->control = std::make_unique<StepperControl> (apvts, kStepperIds[i]);
+        addAndMakeVisible (*st->control);
         ids.push_back (kStepperIds[i]);
         steppers.push_back (std::move (st));
     }
 
-    snapChips = std::make_unique<ChipSelector> (apvts, fg::id::pitchSnap, juce::StringArray { "STEP", "SEMITONES", "FREE" }, 11.0f, 84, 100);
+    snapChips = std::make_unique<ChipSelector> (apvts, fg::id::pitchSnap, juce::StringArray { "STEP", "SEMITONES", "FREE" });
     addAndMakeVisible (*snapChips);
     ids.push_back (fg::id::pitchSnap);
 
-    resizeChips = std::make_unique<ChipSelector> (apvts, fg::id::resizeMethod, juce::StringArray { "SPREAD", "STRETCH", "CLONE" }, 11.0f, 84, 90);
+    resizeChips = std::make_unique<ChipSelector> (apvts, fg::id::resizeMethod, juce::StringArray { "SPREAD", "STRETCH", "CLONE" });
     addAndMakeVisible (*resizeChips);
     ids.push_back (fg::id::resizeMethod);
 
@@ -697,7 +724,8 @@ SettingsPanel::SettingsPanel (juce::AudioProcessorValueTreeState& apvts) : state
     {
         auto t = std::make_unique<Toggle>();
         t->button.setButtonText (label);
-        t->button.getProperties().set ("fontSize", 10.5);
+        t->button.getProperties().set ("option", true);
+        t->button.getProperties().set ("fontSize", 11.0);
         t->button.setClickingTogglesState (true);
         t->attachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (apvts, id, t->button);
         addAndMakeVisible (t->button);
@@ -707,7 +735,7 @@ SettingsPanel::SettingsPanel (juce::AudioProcessorValueTreeState& apvts) : state
     for (int i = 0; i < 5; ++i) addToggle (reseedToggles, kReseedIds[i], kReseedNames[i]);
     for (int i = 0; i < 9; ++i) addToggle (regenToggles, kRegenIds[i], kRegenNames[i]);
 
-    done.getProperties().set ("fontSize", 12.0);
+    done.getProperties().set ("fontSize", 11.0);
     done.onClick = [this] { if (onDone) onDone(); };
     addAndMakeVisible (done);
 }
@@ -715,85 +743,116 @@ SettingsPanel::SettingsPanel (juce::AudioProcessorValueTreeState& apvts) : state
 void SettingsPanel::resized()
 {
     for (int i = 0; i < 4; ++i)
-        steppers[(std::size_t) i]->slider.setBounds (24 + i * 196, 76, 168, 30);
-    steppers[4]->slider.setBounds (24, 410, 168, 30);
-    steppers[5]->slider.setBounds (24 + 196, 410, 168, 30);
-    snapChips->setBounds (24 + 392, 408, 3 * 100, 32);
-    resizeChips->setBounds (24, 148, 3 * 90, 32);
-    for (int i = 0; i < (int) reseedToggles.size(); ++i)
-        reseedToggles[(std::size_t) i]->button.setBounds (24 + i * 88, 232, 82, 30);
-    for (int i = 0; i < (int) regenToggles.size(); ++i)
-        regenToggles[(std::size_t) i]->button.setBounds (24 + i * 88, 322, 82, 30);
-    done.setBounds (kWidth - 76, 8, 64, 24);
+        steppers[(std::size_t) i]->control->setBounds (24 + i * 196, kTop + 72, 168, 24);
+    steppers[4]->control->setBounds (24, kTop + 420, 168, 24);
+    steppers[5]->control->setBounds (24 + 196, kTop + 420, 168, 24);
+    snapChips->setBounds (24 + 392, kTop + 420, 300, 24);
+    resizeChips->setBounds (24, kTop + 168, 270, 24);
+    float x = 24.0f;
+    for (int i = 0; i < 5; ++i)
+    {
+        const float w = optionWidth (kReseedNames[i]);
+        reseedToggles[(std::size_t) i]->button.setBounds ((int) x, kTop + 251, (int) w, 22);
+        x += w - 2.0f + 22.0f;
+    }
+    x = 24.0f;
+    for (int i = 0; i < 9; ++i)
+    {
+        const float w = optionWidth (kRegenNames[i]);
+        regenToggles[(std::size_t) i]->button.setBounds ((int) x, kTop + 333, (int) w, 22);
+        x += w - 2.0f + 18.0f;
+    }
+    done.setBounds (kWidth - 92, kTop + 12, 74, 22);
 }
 
 void SettingsPanel::paint (juce::Graphics& g)
 {
-    const auto r = getLocalBounds().toFloat().reduced (0.75f);
-    g.setColour (juce::Colour (0xff1d2024));
-    g.fillRoundedRectangle (r, 8.0f);
-    g.setColour (amber);
-    g.drawRoundedRectangle (r, 8.0f, 1.5f);
+    g.fillAll (panel());
+    g.addTransform (juce::AffineTransform::translation (0.0f, (float) kTop));
+    drawFrame (g, 0.5f, 0.5f, (float) kWidth - 1.0f, (float) (kHeight - kTop) - 1.0f, "SETTINGS");
+    textAt (g, utf8 ("the manual's options, as plain settings  \xc2\xb7  saved with the project"), (float) kWidth - 110.0f, 26.0f, muted(), 10.5f,
+            juce::Justification::centredRight);
 
-    drawAt (g, "SETTINGS", 24.0f, 20.0f, sans (14.5f, true, 0.12f), text);
-    drawAt (g, "the manual's options, as plain settings  |  they are saved with the project", (float) kWidth - 92.0f, 20.0f, sans (11.5f), muted, anchorEnd);
+    auto rowTitle = [&] (float x, float y, const juce::String& s) { textAt (g, s, x, y, goldText(), 11.0f, juce::Justification::centredLeft, false, 1.5f); };
+    auto hint = [&] (float x, float y, const juce::String& s, juce::Colour c = muted()) { textAt (g, s, x, y, c, 10.5f, juce::Justification::centredLeft); };
+    auto sep = [&] (float y) { g.setColour (gold().withAlpha (0.35f)); g.fillRect (14.0f, y - 0.3f, (float) kWidth - 28.0f, 0.6f); };
 
     for (int i = 0; i < 4; ++i)
-        drawAt (g, steppers[(std::size_t) i]->name, (float) (24 + i * 196), 60.0f, sans (11.5f, true, 0.05f), text);
-    drawAt (g, steppers[4]->name, 24.0f, 394.0f, sans (11.5f, true, 0.05f), text);
-    drawAt (g, steppers[5]->name, 24.0f + 196.0f, 394.0f, sans (11.5f, true, 0.05f), text);
-    drawAt (g, "PITCH SNAP", 24.0f + 392.0f, 394.0f, sans (11.5f, true, 0.05f), text);
-    {
-        const int octaves = roundedInt ((float) steppers[4]->slider.getValue());
-        drawAt (g, "from the base note up (" + juce::String (octaves) + (octaves == 1 ? " octave)" : " octaves)"), 24.0f, 452.0f, mono (11.0f), muted);
-        drawAt (g, "+/- semitones; match your synth", 24.0f + 196.0f, 452.0f, mono (11.0f), muted);
-        drawAt (g, "STEP = scale notes, SEMITONES = whole notes", 24.0f + 392.0f, 452.0f, mono (11.0f), muted);
-        drawAt (g, "FREE = exact pitch (sends pitch bend)", 24.0f + 392.0f, 470.0f, mono (11.0f), muted);
-        drawAt (g, "limits Reseed and Mutate. 5 = full range", 24.0f, 470.0f, mono (11.0f), muted);
-    }
+        rowTitle ((float) (24 + i * 196), 62.0f, steppers[(std::size_t) i]->name);
     {
         char nm[16];
-        const int base = roundedInt ((float) steppers[3]->slider.getValue());
-        fg::noteName (base, nm, sizeof nm);
-        drawAt (g, "= " + juce::String (nm) + " in Logic", (float) (24 + 3 * 196), 122.0f, mono (11.5f), amber);
-        drawAt (g, "channel 1 to 16", 24.0f, 122.0f, mono (11.5f), muted);
-        drawAt (g, "CC 0 to 127 (default 84)", 24.0f + 196.0f, 122.0f, mono (11.5f), muted);
-        drawAt (g, "CC 0 to 127 (default 1)", 24.0f + 392.0f, 122.0f, mono (11.5f), muted);
+        fg::noteName (steppers[3]->control->getValue(), nm, sizeof nm);
+        hint (24.0f, 118.0f, "channel 1 to 16");
+        hint (24.0f + 196.0f, 118.0f, "CC 0 to 127 (default 84)");
+        hint (24.0f + 392.0f, 118.0f, "CC 0 to 127 (default 1)");
+        hint (24.0f + 588.0f, 118.0f, "= " + juce::String (nm) + " in Logic", text());
     }
-
-    drawAt (g, "RESIZE METHOD", 24.0f, 140.0f, sans (11.5f, true, 0.05f), text);
-    drawAt (g, "how EXPAND fills the new steps: SPREAD leaves them empty, STRETCH repeats each step, CLONE repeats the whole pattern",
-            24.0f, 198.0f, mono (11.0f), muted);
-
-    drawAt (g, "RESEED ALL CHANGES", 24.0f, 222.0f, sans (11.5f, true, 0.05f), text);
-    drawAt (g, "lit = included when RESEED ALL is pressed (the single RESEED buttons are not affected)", 24.0f, 270.0f, mono (11.0f), muted);
-
-    drawAt (g, "BRANCHES ARE MADE AGAIN BY", 24.0f, 312.0f, sans (11.5f, true, 0.05f), text);
-    drawAt (g, "lit = this kind of edit makes the branches again (Mod edits always do; Unmutate and Pattern Load always do)", 24.0f, 360.0f, mono (11.0f), muted);
+    sep (134.0f);
+    rowTitle (24.0f, 158.0f, "RESIZE METHOD");
+    hint (314.0f, 184.0f, "how EXPAND fills the new steps: SPREAD leaves them empty,");
+    hint (314.0f, 200.0f, "STRETCH repeats each step, CLONE repeats the whole pattern");
+    sep (216.0f);
+    rowTitle (24.0f, 240.0f, "RESEED ALL CHANGES");
+    hint (24.0f, 286.0f, "lit = included when RESEED ALL is pressed (the single RESEED buttons are not affected)");
+    sep (300.0f);
+    rowTitle (24.0f, 322.0f, "BRANCHES ARE MADE AGAIN BY");
+    hint (24.0f, 368.0f, "lit = this kind of edit makes the branches again (Mod edits always do; Unmutate and Pattern Load always do)");
+    sep (386.0f);
+    rowTitle (24.0f, 410.0f, steppers[4]->name);
+    rowTitle (24.0f + 196.0f, 410.0f, steppers[5]->name);
+    rowTitle (24.0f + 392.0f, 410.0f, "PITCH SNAP");
+    {
+        const int octaves = steppers[4]->control->getValue();
+        hint (24.0f, 466.0f, "from the base note up (" + juce::String (octaves) + (octaves == 1 ? " octave)" : " octaves)"));
+        hint (24.0f, 482.0f, "limits Reseed and Mutate. 5 = full range");
+        hint (24.0f + 196.0f, 466.0f, "+/- semitones; match your synth");
+        hint (24.0f + 392.0f, 466.0f, "STEP = scale notes, SEMITONES = whole notes");
+        hint (24.0f + 392.0f, 482.0f, "FREE = exact pitch (sends pitch bend)");
+    }
 }
 
 //==============================================================================
 // The panel
+namespace
+{
+    constexpr float kKnobX[3] = { 175.0f, 315.0f, 455.0f };
+    constexpr float kKnobY = 412.0f;
+
+    const juce::Rectangle<int> kHeaderLeft   { 20, 6, 330, 52 };
+    const juce::Rectangle<int> kHeaderLamps  { 1038, 12, 26, 40 };
+    const juce::Rectangle<int> kTreeArea     { 640, 376, 536, 38 };
+    const juce::Rectangle<int> kSlotText     { 300, 672, 290, 16 };
+    const juce::Rectangle<int> kLengthText   { 70, 608, 36, 22 };
+    const juce::Rectangle<int> kRootText     { 976, 608, 66, 22 };
+    const juce::Rectangle<int> kSharedText   { 850, 776, 330, 16 };
+}
+
 FractalGardenStyledPanel::FractalGardenStyledPanel (FractalGardenProcessor& p, const juce::String& version)
     : proc (p), state (p.getValueTreeState()), versionText (version)
 {
     setSize (kWidth, kHeight);
 
+    // The fixed artwork, held as a stored picture; the controls sit on top of it.
+    backdrop = std::make_unique<Backdrop> (*this);
+    backdrop->setBounds (0, 0, kWidth, kHeight);
+    backdrop->setBufferedToImage (true);
+    addAndMakeVisible (*backdrop);
+
     // Header
-    plainSliders.getProperties().set ("fontSize", 13.5);
+    plainSliders.getProperties().set ("fontSize", 10.5);
     plainSliders.onClick = [this] { if (onSwitchToPlain) onSwitchToPlain(); };
-    plainSliders.setBounds (958, 46, 194, 28);
+    plainSliders.setBounds (1072, 34, 108, 20);
     addAndMakeVisible (plainSliders);
-    settingsButton.getProperties().set ("fontSize", 13.5);
+    settingsButton.getProperties().set ("fontSize", 10.5);
     settingsButton.onClick = [this] { openSettings (! settingsPanel->isVisible()); };
-    settingsButton.setBounds (958, 14, 194, 28);
+    settingsButton.setBounds (1072, 8, 108, 20);
     addAndMakeVisible (settingsButton);
 
-    // Step editor and the Mod Out chips (on top of its card)
+    // Step editor and the Mod Out pill (on top of its frame)
     stepEditor = std::make_unique<StepEditor> (proc);
     addAndMakeVisible (*stepEditor);
-    modOutChips = std::make_unique<ChipSelector> (state, fg::id::modMode, juce::StringArray { "SHAPES", "VELOCITY", "ENVELOPE", "SMOOTH" }, 11.0f, 76, 80);
-    modOutChips->setBounds (820, 100, 316, 32);
+    modOutChips = std::make_unique<ChipSelector> (state, fg::id::modMode, juce::StringArray { "SHAPES", "VELOCITY", "ENVELOPE", "SMOOTH" });
+    modOutChips->setBounds (780, 82, 377, 24);
     addAndMakeVisible (*modOutChips);
     controlIds.push_back (fg::id::modMode);
 
@@ -801,21 +860,21 @@ FractalGardenStyledPanel::FractalGardenStyledPanel (FractalGardenProcessor& p, c
     auto branchCount = [this] { return juce::jlimit (0, 7, roundedInt (floatParam (fg::id::branch) * 7.0f)); };
     auto percent = [] (double v) { return juce::String (roundedInt ((float) (v * 100.0))); };
 
-    auto add = [this] (const char* id, const juce::String& title, juce::Colour accent, std::function<juce::String (double)> readout,
-                       std::function<juce::String()> note, std::vector<double> marks, int slot)
+    auto add = [this] (const char* id, const juce::String& title, std::function<juce::String (double)> readout,
+                       std::function<juce::String()> note, int slot)
     {
-        auto card = std::make_unique<KnobCard> (state, id, title, accent, std::move (readout), std::move (note), std::move (marks));
-        card->setBounds (48 + slot * 220, 392, KnobCard::kWidth, KnobCard::kHeight);
+        auto card = std::make_unique<KnobCard> (state, id, title, std::move (readout), std::move (note));
+        card->setBounds ((int) kKnobX[slot] - KnobCard::kWidth / 2, (int) kKnobY - 34, KnobCard::kWidth, KnobCard::kHeight);
         addChildComponent (*card);
         controlIds.push_back (id);
         knobCards.push_back (std::move (card));
     };
 
-    // Default mode (blue)
-    add (fg::id::branch, "BRANCH", blue,
+    // Default mode
+    add (fg::id::branch, "BRANCH",
          [] (double v) { const int n = juce::jlimit (0, 7, roundedInt ((float) v * 7.0f)); return juce::String (n) + (n == 1 ? " branch" : " branches"); },
-         [] { return juce::String ("0 ... 7 BRANCHES"); }, {}, 0);
-    add (fg::id::path, "PATH", blue,
+         [] { return juce::String ("0 ... 7 BRANCHES"); }, 0);
+    add (fg::id::path, "PATH",
          [branchCount] (double v)
          {
              const int n = branchCount(), paths = 1 << n;
@@ -825,48 +884,48 @@ FractalGardenStyledPanel::FractalGardenStyledPanel (FractalGardenProcessor& p, c
          {
              const int n = branchCount();
              if (n == 0) return juce::String ("NO BRANCHES YET");
-             if (n > 5) return "2 ^ " + juce::String (n) + " = " + juce::String (1 << n) + " ROUTES";
+             if (n > 3) return "2 ^ " + juce::String (n) + " = " + juce::String (1 << n) + " ROUTES";
              juce::String s;
              for (int i = 0; i < n; ++i) s << (i > 0 ? " x 2" : "2");
              return s + " ROUTES";
-         }, {}, 1);
-    add (fg::id::mutate, "MUTATE", blue,
+         }, 1);
+    add (fg::id::mutate, "MUTATE",
          [] (double v)
          {
              return v < 0.5 ? "note " + juce::String (roundedInt ((float) (v / 0.5 * 100.0))) + " %"
                             : "note+gate " + juce::String (roundedInt ((float) ((v - 0.5) / 0.5 * 100.0))) + " %";
          },
-         [] { return juce::String ("NOTE  |  + GATE"); }, { 0.5 }, 2);
+         [] { return juce::String ("NOTE  |  + GATE"); }, 2);
 
-    // Micro Mutate mode (green): the probability of changing each aspect of the steps for good
-    add (fg::id::microRatchet, "MICRO RATCHET", green,
+    // Micro Mutate mode: the probability of changing each aspect of the steps for good
+    add (fg::id::microRatchet, "MICRO RATCHET",
          [percent] (double v) { return v <= 0.0 ? juce::String ("off") : "ratchet " + percent (v) + " %"; },
-         [] { return juce::String ("CHANGES RATCHETS"); }, {}, 0);
-    add (fg::id::microSlew, "MICRO SLEW", green,
+         [] { return juce::String ("CHANGES RATCHETS"); }, 0);
+    add (fg::id::microSlew, "MICRO SLEW",
          [percent] (double v) { return v <= 0.0 ? juce::String ("off") : "slew " + percent (v) + " %"; },
-         [] { return juce::String ("CHANGES SLEW"); }, {}, 1);
-    add (fg::id::microMod, "MICRO MOD", green,
+         [] { return juce::String ("CHANGES SLEW"); }, 1);
+    add (fg::id::microMod, "MICRO MOD",
          [percent] (double v) { return v <= 0.0 ? juce::String ("off") : "mod " + percent (v) + " %"; },
-         [] { return juce::String ("CHANGES MOD"); }, {}, 2);
+         [] { return juce::String ("CHANGES MOD"); }, 2);
 
-    // Performance mode (rose): temporary effects; zone 1 is random, zone 2 is fixed
-    add (fg::id::perfRatchet, "RATCHET FX", rose,
+    // Performance mode: temporary effects; zone 1 is random, zone 2 is fixed
+    add (fg::id::perfRatchet, "RATCHET FX",
          [] (double v)
          {
              if (v <= 0.0)                return juce::String ("off");
              if (! fg::perfInZone2 (v))   return "random " + juce::String (roundedInt ((float) (fg::perfChance (v) * 100.0))) + " % (x2-x6)";
              return "fixed x" + juce::String (fg::kRatchetAmounts[fg::perfFixedRatchet (v)]) + " on every step";
          },
-         [] { return juce::String ("RANDOM | FIXED x1 ... x32"); }, { 0.5 }, 0);
-    add (fg::id::perfSlew, "SLEW FX", rose,
+         [] { return juce::String ("RANDOM | FIXED"); }, 0);
+    add (fg::id::perfSlew, "SLEW FX",
          [] (double v)
          {
              if (v <= 0.0)                return juce::String ("off");
              if (! fg::perfInZone2 (v))   return "random " + juce::String (roundedInt ((float) (fg::perfChance (v) * 100.0))) + " %";
              return "fixed " + juce::String (fg::perfFixedSlew (v)) + " % on every step";
          },
-         [] { return juce::String ("RANDOM | FIXED SLIDE"); }, { 0.5 }, 1);
-    add (fg::id::perfMutate, "MUTATE FX", rose,
+         [] { return juce::String ("RANDOM | FIXED"); }, 1);
+    add (fg::id::perfMutate, "MUTATE FX",
          [] (double v)
          {
              if (v <= 0.0)                return juce::String ("off");
@@ -876,87 +935,91 @@ FractalGardenStyledPanel::FractalGardenStyledPanel (FractalGardenProcessor& p, c
              if (v <= fg::kPerfFourNoteTop) return "ornaments " + pct + ", +4-note";
              return "ornaments " + pct + ", +trills";
          },
-         [] { return juce::String ("MUTATE | ORNAMENTS | TRILLS"); }, { 0.5, 0.67, 0.84 }, 2);
+         [] { return juce::String ("MUTATE | ORNAMENTS"); }, 2);
 
-    knobModeChips = std::make_unique<ChipSelector> (state, fg::id::knobMode, juce::StringArray { "DEFAULT", "MICRO MUTATE", "PERFORMANCE" },
-                                                    12.5f, 132, 138, std::vector<juce::Colour> { blue, green, rose });
-    knobModeChips->setBounds (726, 420, 408, 28);
+    knobModeChips = std::make_unique<ChipSelector> (state, fg::id::knobMode, juce::StringArray { "DEFAULT", "MICRO MUTATE", "PERFORMANCE" });
+    knobModeChips->setBounds (140, 517, 420, 22);
     addAndMakeVisible (*knobModeChips);
     controlIds.push_back (fg::id::knobMode);
 
     // Reseed
-    addMomentary (fg::id::reseedAll, "RESEED ALL", 13.0f, { 726, 488, 112, 28 });
-    reseedScopeChips = std::make_unique<ChipSelector> (state, fg::id::reseedScope, juce::StringArray { "PAGE", "ALL 64" }, 12.0f, 61, 64);
-    reseedScopeChips->setBounds (1008, 488, 126, 28);
+    addMomentary (fg::id::reseedAll, "RESEED ALL", 11.0f, { 640, 444, 135, 36 }, true);
+    reseedScopeChips = std::make_unique<ChipSelector> (state, fg::id::reseedScope, juce::StringArray { "PAGE", "ALL 64" });
+    reseedScopeChips->setBounds (942, 452, 216, 22);
     addAndMakeVisible (*reseedScopeChips);
     controlIds.push_back (fg::id::reseedScope);
-    addMomentary (fg::id::reseedBranches, "BRANCHES", 11.5f, { 726, 522, 78, 24 });
-    addMomentary (fg::id::reseedNote,     "NOTE",     11.5f, { 810, 522, 58, 24 }, blue);
-    addMomentary (fg::id::reseedGate,     "GATE",     11.5f, { 874, 522, 58, 24 }, green);
-    addMomentary (fg::id::reseedSlew,     "SLEW",     11.5f, { 938, 522, 58, 24 }, gold);
-    addMomentary (fg::id::reseedRatchet,  "RATCHET",  11.5f, { 1002, 522, 70, 24 }, lilac);
-    addMomentary (fg::id::reseedMod,      "MOD",      11.5f, { 1078, 522, 52, 24 }, white);
-    // 1.3.0: the two one-click buttons, on the card's title line (they follow the same PAGE / ALL 64 choice)
-    addMomentary (fg::id::gatesFull,      "ALL GATES 100%", 10.5f, { 898, 466, 116, 19 });
-    addMomentary (fg::id::ratchetsClear,  "CLEAR RATCHETS", 10.5f, { 1018, 466, 116, 19 });
+    {
+        struct Kind { const char* id; const char* label; int w; };
+        const Kind kinds[6] = { { fg::id::reseedBranches, "BRANCHES", 88 }, { fg::id::reseedNote, "NOTE", 56 }, { fg::id::reseedGate, "GATE", 56 },
+                                { fg::id::reseedSlew, "SLEW", 56 }, { fg::id::reseedRatchet, "RATCHET", 80 }, { fg::id::reseedMod, "MOD", 52 } };
+        int x = 730;
+        for (const auto& k : kinds) { addMomentary (k.id, k.label, 11.0f, { x, 487, k.w, 22 }); x += k.w + 6; }
+    }
+    // 1.3.0: the two one-click buttons (they follow the same PAGE / ALL 64 choice)
+    addMomentary (fg::id::gatesFull,      "ALL GATES 100%", 10.5f, { 730, 517, 152, 22 });
+    addMomentary (fg::id::ratchetsClear,  "CLEAR RATCHETS", 10.5f, { 890, 517, 150, 22 });
 
-    // Row 1: Length, Scale, Key, Order (with its slot), Rate, Ratio
-    lengthDown.getProperties().set ("fontSize", 14.0);
-    lengthUp.getProperties().set ("fontSize", 14.0);
+    // TIME: Length, Order (with its slot), Rate, Ratio
+    lengthDown.getProperties().set ("fontSize", 12.0);
+    lengthUp.getProperties().set ("fontSize", 12.0);
+    lengthDown.getProperties().set ("bare", true);
+    lengthUp.getProperties().set ("bare", true);
     lengthDown.onClick = [this] { stepLength (-1); };
     lengthUp.onClick   = [this] { stepLength (+1); };
-    lengthDown.setBounds (58, 644, 28, 30);
-    lengthUp.setBounds (130, 644, 28, 30);
+    lengthDown.setBounds (41, 607, 27, 22);
+    lengthUp.setBounds (104, 607, 27, 22);
     addAndMakeVisible (lengthDown);
     addAndMakeVisible (lengthUp);
     controlIds.push_back (fg::id::length);
 
-    addMenu (fg::id::scale,    { 188, 644, 266, 30 });
-    addMenu (fg::id::key,      { 486, 644, 60, 30 });
-    addMenu (fg::id::order,    { 578, 644, 190, 30 });
-    addMenu (fg::id::stepRate, { 896, 644, 126, 30 });
-    addMenu (fg::id::ratio,    { 1054, 644, 86, 30 });
+    addMenu (fg::id::order,    { 142, 606, 156, 24 });
+    addMenu (fg::id::stepRate, { 414, 606, 80, 24 });
+    addMenu (fg::id::ratio,    { 504, 606, 64, 24 });
 
-    repeatEnds.getProperties().set ("fontSize", 11.0);
+    repeatEnds.getProperties().set ("fontSize", 10.5);
     repeatEnds.setClickingTogglesState (true);
-    repeatEnds.setBounds (776, 644, 88, 30);
+    repeatEnds.setBounds (306, 606, 94, 24);
     repeatEndsAttachment = std::make_unique<ButtonAttachment> (state, fg::id::pendRepeat, repeatEnds);
     addAndMakeVisible (repeatEnds);
     controlIds.push_back (fg::id::pendRepeat);
 
-    chanceButton.getProperties().set ("fontSize", 12.0);
-    chanceButton.setBounds (776, 644, 88, 30);
+    chanceButton.getProperties().set ("fontSize", 10.5);
+    chanceButton.setBounds (306, 606, 94, 24);
     chanceButton.onClick = [this] { openChance (! chancePanel->isVisible()); };
     addChildComponent (chanceButton);
 
-    // Row 2: Pattern, Root, Transpose, Rotate, Resize, Reset, Unmutate
-    addMenu (fg::id::patternSlot, { 60, 716, 96, 30 });
-    addMomentary (fg::id::patternLoad,  "LOAD",  11.0f, { 160, 716, 46, 30 });
-    addMomentary (fg::id::patternSave,  "SAVE",  11.0f, { 210, 716, 46, 30 });
-    addMomentary (fg::id::patternShare, "SHARE", 10.5f, { 260, 716, 46, 30 });
-    addMomentary (fg::id::patternGrab,  "GRAB",  11.0f, { 310, 716, 46, 30 });
-
+    // PITCH: Scale, Key, Root, Transpose
+    addMenu (fg::id::scale, { 652, 606, 208, 24 });
+    addMenu (fg::id::key,   { 870, 606, 54, 24 });
     rootDial.setSliderStyle (juce::Slider::RotaryVerticalDrag);
     rootDial.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     rootDial.setRotaryParameters (1.25f * kPi, 2.75f * kPi, true);
-    rootDial.onValueChange = [this] { repaint(); };
-    rootDial.setBounds (384, 696, 52, 52);
+    rootDial.onValueChange = [this] { repaint (kRootText); };
+    rootDial.setBounds (932, 600, 42, 42);
     rootAttachment = std::make_unique<SliderAttachment> (state, fg::id::root, rootDial);
     addAndMakeVisible (rootDial);
     controlIds.push_back (fg::id::root);
+    addMomentary (fg::id::transposeDown, "DOWN", 11.0f, { 1046, 606, 52, 24 });
+    addMomentary (fg::id::transposeUp,   "UP",   11.0f, { 1104, 606, 52, 24 });
 
-    addMomentary (fg::id::transposeDown, "DOWN",   11.5f, { 542, 716, 50, 30 });
-    addMomentary (fg::id::transposeUp,   "UP",     11.5f, { 598, 716, 50, 30 });
-    addMomentary (fg::id::rotateLeft,    "LEFT",   11.5f, { 680, 716, 50, 30 });
-    addMomentary (fg::id::rotateRight,   "RIGHT",  11.5f, { 736, 716, 50, 30 });
-    addMomentary (fg::id::resizeShrink,  "SHRINK", 11.5f, { 818, 716, 60, 30 });
-    addMomentary (fg::id::resizeExpand,  "EXPAND", 11.5f, { 884, 716, 60, 30 });
-    addMomentary (fg::id::reset,         "TO 1",   12.0f, { 974, 716, 60, 30 });
-    addMomentary (fg::id::unmutate,      "UNDO",   12.0f, { 1062, 716, 80, 30 });
+    // PATTERN
+    addMenu (fg::id::patternSlot, { 40, 692, 98, 24 });
+    addMomentary (fg::id::patternLoad,  "LOAD",  11.0f, { 150, 692, 62, 24 });
+    addMomentary (fg::id::patternSave,  "SAVE",  11.0f, { 220, 692, 62, 24 });
+    addMomentary (fg::id::patternShare, "SHARE", 11.0f, { 290, 692, 62, 24 });
+    addMomentary (fg::id::patternGrab,  "GRAB",  11.0f, { 360, 692, 62, 24 });
+
+    // EDIT
+    addMomentary (fg::id::rotateLeft,    "LEFT",   11.0f, { 652, 692, 52, 24 });
+    addMomentary (fg::id::rotateRight,   "RIGHT",  11.0f, { 710, 692, 56, 24 });
+    addMomentary (fg::id::resizeShrink,  "SHRINK", 11.0f, { 812, 692, 64, 24 });
+    addMomentary (fg::id::resizeExpand,  "EXPAND", 11.0f, { 882, 692, 66, 24 });
+    addMomentary (fg::id::reset,         "TO 1",   11.0f, { 994, 692, 52, 24 });
+    addMomentary (fg::id::unmutate,      "UNDO",   11.0f, { 1086, 692, 70, 24 });
 
     // The Chance mix pop-over (on top of everything; hidden until CHANCE... is pressed)
     chancePanel = std::make_unique<ChanceMixPanel> (state);
-    chancePanel->setBounds (420, 458, ChanceMixPanel::kWidth, ChanceMixPanel::kHeight);
+    chancePanel->setBounds (330, 420 - ChanceMixPanel::kTop, ChanceMixPanel::kWidth, ChanceMixPanel::kHeight);
     chancePanel->onDone = [this] { openChance (false); };
     addChildComponent (*chancePanel);
     for (const auto& id : chancePanel->controlledParameterIds())
@@ -964,7 +1027,7 @@ FractalGardenStyledPanel::FractalGardenStyledPanel (FractalGardenProcessor& p, c
 
     // The settings page pop-over (hidden until SETTINGS... is pressed)
     settingsPanel = std::make_unique<SettingsPanel> (state);
-    settingsPanel->setBounds ((kWidth - SettingsPanel::kWidth) / 2, 118, SettingsPanel::kWidth, SettingsPanel::kHeight);
+    settingsPanel->setBounds ((kWidth - SettingsPanel::kWidth) / 2, 118 - SettingsPanel::kTop, SettingsPanel::kWidth, SettingsPanel::kHeight);
     settingsPanel->onDone = [this] { openSettings (false); };
     addChildComponent (*settingsPanel);
     for (const auto& id : settingsPanel->controlledParameterIds())
@@ -985,13 +1048,13 @@ FractalGardenStyledPanel::~FractalGardenStyledPanel()
 int FractalGardenStyledPanel::intParam (const char* id) const    { return roundedInt (state.getRawParameterValue (id)->load()); }
 float FractalGardenStyledPanel::floatParam (const char* id) const { return state.getRawParameterValue (id)->load(); }
 
-void FractalGardenStyledPanel::addMomentary (const char* id, const juce::String& label, float fontSize, juce::Rectangle<int> bounds, juce::Colour stripe)
+void FractalGardenStyledPanel::addMomentary (const char* id, const juce::String& label, float fontSize, juce::Rectangle<int> bounds, bool round)
 {
     auto m = std::make_unique<MomentaryButton>();
     m->button.setButtonText (label);
     m->button.getProperties().set ("fontSize", (double) fontSize);
-    if (stripe != juce::Colour())
-        m->button.getProperties().set ("stripe", (juce::int64) stripe.getARGB());
+    if (round)
+        m->button.getProperties().set ("round", true);
     m->button.setClickingTogglesState (true);
     m->button.setBounds (bounds);
     auto* raw = m.get();
@@ -1011,7 +1074,6 @@ void FractalGardenStyledPanel::addMenu (const char* id, juce::Rectangle<int> bou
     for (int i = 0; i < spec->numChoices; ++i)
         items.add (spec->choices[i]);
     m->box.addItemList (items, 1);
-    m->box.setColour (juce::ComboBox::textColourId, amber);
     m->box.setBounds (bounds);
     m->attachment = std::make_unique<ComboBoxAttachment> (state, id, m->box);
     addAndMakeVisible (m->box);
@@ -1107,10 +1169,7 @@ void FractalGardenStyledPanel::syncState()
     for (std::size_t i = 0; i < knobCards.size(); ++i)
         knobCards[i]->setVisible ((int) i / 3 == mode);
     if (mode != shownMode)
-    {
         shownMode = mode;
-        repaint();
-    }
 
     // The slot next to Order: REPEAT ENDS for Pendulum, CHANCE... for Chance mix, greyed for the other orders
     const int order = intParam (fg::id::order);
@@ -1120,6 +1179,20 @@ void FractalGardenStyledPanel::syncState()
     chanceButton.setVisible (chance);
     if (! chance && chancePanel->isVisible())
         openChance (false);
+}
+
+std::vector<juce::Rectangle<int>> FractalGardenStyledPanel::liveAreas() const
+{
+    std::vector<juce::Rectangle<int>> a { kHeaderLeft, kHeaderLamps, kTreeArea, kSlotText, kLengthText, kRootText, kSharedText };
+    for (auto r : stepEditor->playheadAreas (stepEditor->getPlayhead()))
+        a.push_back (r);
+    return a;
+}
+
+void FractalGardenStyledPanel::repaintLive()
+{
+    for (auto r : liveAreas())
+        repaint (r);
 }
 
 void FractalGardenStyledPanel::timerCallback()
@@ -1136,7 +1209,7 @@ void FractalGardenStyledPanel::timerCallback()
     stepEditor->refresh();
     updateHeaderLights();
 
-    // The parts the panel paints itself depend on these
+    // The live parts the panel paints itself depend on these
     const auto h = proc.getHostSnapshot();
     int sig = 17;
     auto mixIn = [&sig] (int v) { sig = sig * 31 + v; };
@@ -1153,12 +1226,11 @@ void FractalGardenStyledPanel::timerCallback()
     mixIn (settingsPanel->isVisible() ? 1 : 0);
     mixIn (proc.getPatternRevision());
     mixIn (proc.getPatternSlot());
+    mixIn ((int) proc.getSharedText().hashCode());
     if (sig != lastSignature)
     {
-        const int oldBranch = lastSignature;   // (only used to decide whether the Path card needs a repaint)
-        juce::ignoreUnused (oldBranch);
         lastSignature = sig;
-        repaint();
+        repaintLive();
         for (auto& c : knobCards)
             c->repaint();                      // the Path read-out depends on the Branch knob
     }
@@ -1180,116 +1252,193 @@ void FractalGardenStyledPanel::updateHeaderLights()
     if (playingSection != liveTreeSection)
     {
         liveTreeSection = playingSection;
-        repaint (712, 558, 440, 48);
+        repaint (kTreeArea);
     }
 
     const auto line1 = headerLine1(), line2 = headerLine2(), caption = headerCaption();
-    if (newStepLit != stepLit || newGateLit != gateLit || line1 != lastLine1 || line2 != lastLine2 || caption != lastCaption)
+    if (newStepLit != stepLit || newGateLit != gateLit)
     {
         stepLit = newStepLit; gateLit = newGateLit;
+        repaint (kHeaderLamps);
+    }
+    if (line1 != lastLine1 || line2 != lastLine2 || caption != lastCaption)
+    {
         lastLine1 = line1; lastLine2 = line2; lastCaption = caption;
-        repaint (590, 10, 570, 80);             // only the header, not the whole window
+        repaint (kHeaderLeft);
     }
 }
 
 //==============================================================================
+float FractalGardenStyledPanel::titleWidthNow() const
+{
+    return widthOf ("FRACTAL-GARDEN", titleFont());
+}
+
+// The fixed artwork: everything that never changes while the plugin runs (the version text is fixed for a build).
+void FractalGardenStyledPanel::paintBackdropFor (juce::Graphics& g) const
+{
+    g.fillAll (panel());
+
+    // Title between two ornament lines
+    {
+        const auto f = titleFont();
+        g.setColour (goldText());
+        g.setFont (f);
+        g.drawText ("FRACTAL-GARDEN", juce::Rectangle<float> (600.0f - 350.0f, titleBaseline - f.getAscent(), 700.0f, f.getHeight()),
+                    juce::Justification::centred, false);
+    }
+    g.setColour (gold());
+    g.fillRect (330.0f, 29.6f, ornamentLeftEnd - 330.0f, 0.8f);
+    g.fillRect (ornamentRightStart, 29.6f, 870.0f - ornamentRightStart, 0.8f);
+    g.fillEllipse (328.2f, 28.2f, 3.6f, 3.6f);
+    g.fillEllipse (868.2f, 28.2f, 3.6f, 3.6f);
+
+    textAt (g, "STEP", 1038.0f, 26.0f, text(), 11.0f, juce::Justification::centredRight, false, 1.3f);
+    textAt (g, "GATE", 1038.0f, 46.0f, soft(), 11.0f, juce::Justification::centredRight, false, 1.3f);
+
+    // Section frames, each with its title set into the top line
+    drawFrame (g, 20.5f, 66.5f, 1159.0f, 272.0f, "STEPS");
+    drawFrame (g, 20.5f, 356.5f, 580.0f, 196.0f, "GROW & MUTATE");
+    drawFrame (g, 630.5f, 356.5f, 549.0f, 66.0f, juce::String ("TREE  ") + utf8 ("\xc2\xb7") + "  PLAY ORDER");
+    drawFrame (g, 630.5f, 432.5f, 549.0f, 120.0f, "RESEED");
+    drawFrame (g, 20.5f, 570.5f, 580.0f, 76.0f, "TIME");
+    drawFrame (g, 630.5f, 570.5f, 549.0f, 76.0f, "PITCH");
+    drawFrame (g, 20.5f, 656.5f, 580.0f, 76.0f, "PATTERN");
+    drawFrame (g, 630.5f, 656.5f, 549.0f, 76.0f, "EDIT");
+
+    auto label = [&] (float x, float y, const char* s) { textAt (g, s, x, y, goldText(), 11.0f, juce::Justification::centredLeft, false, 1.5f); };
+    label (40.0f, 531.0f, "KNOB MODE");
+    label (886.0f, 466.0f, "SCOPE");
+    label (652.0f, 501.0f, "ONE KIND");
+    label (652.0f, 531.0f, "SET");
+    label (40.0f, 598.0f, "LENGTH");
+    label (142.0f, 598.0f, "ORDER");
+    label (414.0f, 598.0f, "RATE");
+    label (504.0f, 598.0f, "RATIO");
+    label (652.0f, 598.0f, "SCALE");
+    label (870.0f, 598.0f, "KEY");
+    label (934.0f, 598.0f, "ROOT");
+    label (1046.0f, 598.0f, "TRANSPOSE");
+    label (40.0f, 684.0f, "SLOT");
+    label (652.0f, 684.0f, "ROTATE");
+    label (812.0f, 684.0f, "RESIZE");
+    label (994.0f, 684.0f, "RESET");
+    label (1086.0f, 684.0f, "UNMUTATE");
+
+    // The LENGTH box: its outline and the two dividers (the number and the < > sit on top of it)
+    g.setColour (gold());
+    g.drawRoundedRectangle (40.5f, 606.5f, 91.0f, 23.0f, 11.5f, 0.7f);
+    g.fillRect (67.65f, 607.0f, 0.7f, 23.0f);
+    g.fillRect (103.65f, 607.0f, 0.7f, 23.0f);
+
+    // The TREE's connecting lines (each branch is made from the one before it); the cells sit on top
+    g.setColour (gold());
+    {
+        float px = 716.0f;
+        for (int i = 0; i < 7; ++i)
+        {
+            const float x = 730.0f + (float) i * 62.0f;
+            g.fillRect (px, 396.0f - 0.45f, x - px, 0.9f);
+            px = x + 50.0f;
+        }
+    }
+
+    // The footer
+    textAt (g, "FRACTAL-GARDEN V" + versionText.toUpperCase() + "  " + utf8 ("\xc2\xb7") + "  AN ORIGINAL MIDI EFFECT INSPIRED BY THE FEEL OF A FRACTAL SEQUENCER  "
+                + utf8 ("\xc2\xb7") + "  NOT AFFILIATED WITH QU-BIT ELECTRONIX", 26.0f, 772.0f, muted(), 10.0f, juce::Justification::centredLeft, false, 1.2f);
+
+    // Flow lines (drawn last, so the hop sits on top): only where one part really works on another
+    auto stroke = [&] (const juce::Path& p) { g.setColour (gold()); g.strokePath (p, juce::PathStrokeType (0.9f, juce::PathStrokeType::curved)); };
+    for (float x : kKnobX)              // the three knobs work on the steps
+    {
+        juce::Path p;
+        p.startNewSubPath (x, kKnobY - 31.0f);
+        p.lineTo (x, 338.5f);
+        stroke (p);
+        drawNode (g, x, 356.5f);
+        drawNode (g, x, 338.5f);
+    }
+    {                                   // TIME and PITCH feed the steps: two upright runs in the gap between the left and right sections
+        juce::Path p;
+        p.startNewSubPath (600.5f, 608.0f); p.lineTo (612.0f, 608.0f); p.lineTo (612.0f, 338.5f);
+        stroke (p);
+        drawNode (g, 600.5f, 608.0f); drawNode (g, 612.0f, 338.5f);
+        juce::Path q;
+        q.startNewSubPath (630.5f, 620.0f); q.lineTo (619.0f, 620.0f); q.lineTo (619.0f, 338.5f);
+        stroke (q);
+        drawNode (g, 630.5f, 620.0f); drawNode (g, 619.0f, 338.5f);
+    }
+    {                                   // GROW & MUTATE -> TREE, hopping over the two runs
+        juce::Path p;
+        p.startNewSubPath (600.5f, 389.0f); p.lineTo (604.0f, 389.0f);
+        p.quadraticTo (615.5f, 377.0f, 627.0f, 389.0f);
+        p.lineTo (630.5f, 389.0f);
+        stroke (p);
+        drawNode (g, 600.5f, 389.0f); drawNode (g, 630.5f, 389.0f);
+    }
+}
+
 void FractalGardenStyledPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (background);
+    g.fillAll (panel());          // (the backdrop is a child and draws the artwork on top of this)
+}
 
-    // Title and header box
-    drawAt (g, "FRACTAL-GARDEN", 48.0f, 40.0f, sans (46.0f, true, 0.12f), text);
-    drawAt (g, "particledots / 64-step fractal sequencer (MIDI effect)", 50.0f, 72.0f, mono (16.0f), muted);
+// The live parts. They are drawn over the controls, so a pop-over that is open is left alone.
+void FractalGardenStyledPanel::paintOverChildren (juce::Graphics& g)
+{
+    if (chancePanel->isVisible())   g.excludeClipRegion (chancePanel->getBounds());
+    if (settingsPanel->isVisible()) g.excludeClipRegion (settingsPanel->getBounds());
 
-    g.setColour (well);
-    g.fillRoundedRectangle (juce::Rectangle<float> (600.5f, 16.5f, 339.0f, 57.0f), 8.0f);
-    g.setColour (cardEdge);
-    g.drawRoundedRectangle (juce::Rectangle<float> (600.5f, 16.5f, 339.0f, 57.0f), 8.0f, 1.0f);
-    drawAt (g, headerLine1(), 616.0f, 34.0f, mono (14.0f), text);
-    drawAt (g, headerLine2(), 616.0f, 56.0f, mono (14.0f), amber);
-    drawAt (g, "STEP", 884.0f, 34.0f, mono (13.0f), muted, anchorEnd);
-    drawAt (g, "GATE", 884.0f, 56.0f, mono (13.0f), muted, anchorEnd);
-    g.setColour (teal.withAlpha (stepLampLit() ? 1.0f : 0.25f));
-    g.fillEllipse (902.0f, 28.0f, 12.0f, 12.0f);
-    g.setColour (amber.withAlpha (gateLampLit() ? 1.0f : 0.25f));
-    g.fillEllipse (902.0f, 50.0f, 12.0f, 12.0f);
-    drawAt (g, headerCaption(), 1152.0f, 84.0f, mono (11.0f), muted, anchorEnd);
-
-    // Knob Mode
-    fillCard (g, { 712.0f, 392.0f, 440.0f, 62.0f });
-    drawAt (g, "KNOB MODE", 726.0f, 408.0f, sans (14.5f, true, 0.12f), text);
-    drawAt (g, "Micro: changes steps for good  |  Performance: does not", 1138.0f, 408.0f, sans (11.5f), muted, anchorEnd);
-
-    // Reseed
-    fillCard (g, { 712.0f, 462.0f, 440.0f, 88.0f });
-    drawAt (g, "RESEED", 726.0f, 478.0f, sans (14.5f, true, 0.12f), text);
-    drawAt (g, "WHEN A SINGLE TAB:", 856.0f, 502.0f, mono (11.5f), muted);
+    // Header: the three lines on the left, the two lamps on the right
+    textAt (g, headerLine1(), 26.0f, 19.0f, text(), 11.0f, juce::Justification::centredLeft, false, 1.5f);
+    textAt (g, headerLine2(), 26.0f, 35.0f, lampText(), 11.0f, juce::Justification::centredLeft, false, 1.5f);
+    textAt (g, headerCaption(), 26.0f, 51.0f, muted(), 11.0f, juce::Justification::centredLeft, false, 1.5f);
+    drawLamp (g, 1050.0f, 22.0f, stepLampLit(), 3.2f);
+    drawLamp (g, 1050.0f, 42.0f, gateLampLit(), 3.2f);
 
     // Tree: the play order of the trunk and the branches, with a letter for what each branch did on the current path
-    fillCard (g, { 712.0f, 558.0f, 440.0f, 48.0f });
-    drawAt (g, "TREE", 726.0f, 575.0f, mono (12.0f), muted);
-    drawAt (g, "play order", 726.0f, 593.0f, sans (11.5f), muted);
     {
         const int nb = juce::jlimit (0, 7, roundedInt (floatParam (fg::id::branch) * 7.0f));
         const auto bv = proc.getBranchView();
         const int playing0 = previewTreePlay >= 0 ? previewTreePlay : liveTreeSection;          // 0 = trunk, 1.. = branch, -1 = nothing playing
-        const bool trunkPlays = playing0 == 0;
-        const juce::Rectangle<float> trunk (790.0f, 569.0f, 60.0f, 26.0f);
-        g.setColour (trunkPlays ? teal : control);
-        g.fillRoundedRectangle (trunk.reduced (0.5f), 5.0f);
-        g.setColour (trunkPlays ? mixColours (teal, juce::Colours::white, 0.3f) : controlEdge);
-        g.drawRoundedRectangle (trunk.reduced (0.5f), 5.0f, 1.0f);
-        drawAt (g, "TRUNK", trunk.getCentreX(), trunk.getCentreY(), mono (11.5f, true), trunkPlays ? background : text, anchorMiddle);
+        auto cell = [&] (float x, bool active, bool playing, const juce::String& label, float w)
+        {
+            const auto r = juce::Rectangle<float> (x + 0.5f, 382.5f, w - 1.0f, 27.0f);
+            g.setColour (panel());
+            g.fillRoundedRectangle (r, 6.0f);
+            if (playing)
+            {
+                g.setColour (lampFill());
+                g.fillRoundedRectangle (r, 6.0f);
+            }
+            g.setColour ((playing ? lamp() : gold()).withAlpha (active ? 1.0f : 0.35f));
+            g.drawRoundedRectangle (r, 6.0f, playing ? 1.1f : 0.8f);
+            textAt (g, label, x + w * 0.5f, 400.5f, active ? text() : faint(), active && label.length() > 1 ? 11.0f : 12.0f,
+                    juce::Justification::centred, active && label.length() == 1, label.length() > 1 ? 1.3f : 0.0f);
+        };
+        cell (652.0f, true, playing0 == 0, "TRUNK", 64.0f);
         for (int i = 0; i < 7; ++i)
         {
-            const juce::Rectangle<float> cell ((float) (854 + i * 40), 569.0f, 36.0f, 26.0f);
-            const bool active = i < nb, playing = playing0 == i + 1;
-            g.setColour (active ? (playing ? teal : control) : mixColours (control, background, 0.5f));
-            g.fillRoundedRectangle (cell.reduced (0.5f), 5.0f);
-            g.setColour (active ? (playing ? mixColours (teal, juce::Colours::white, 0.3f) : controlEdge) : mixColours (controlEdge, background, 0.6f));
-            g.drawRoundedRectangle (cell.reduced (0.5f), 5.0f, 1.0f);
-            if (active)
-                drawAt (g, juce::String::charToString ((juce::juce_wchar) fg::kBranchLetters[fg::branchKindFor (i + 1, bv.path, bv.count, bv.seed)]),
-                        cell.getCentreX(), cell.getCentreY(), mono (13.0f, true), playing ? background : text, anchorMiddle);
-            else
-                drawAt (g, "-", cell.getCentreX(), cell.getCentreY(), mono (13.0f, true), muted.withAlpha (0.35f), anchorMiddle);
+            const bool active = i < nb;
+            cell (730.0f + (float) i * 62.0f, active, active && playing0 == i + 1,
+                  active ? juce::String::charToString ((juce::juce_wchar) fg::kBranchLetters[fg::branchKindFor (i + 1, bv.path, bv.count, bv.seed)]) : juce::String ("-"), 50.0f);
         }
     }
 
-    // Row 1
-    const int y1 = 618;
-    smallCard (g, 48, y1, 120, "LENGTH");
-    drawAt (g, juce::String (intParam (fg::id::length)), 108.0f, (float) y1 + 41.0f, mono (20.0f), amber, anchorMiddle);
-    smallCard (g, 176, y1, 290, "SCALE  (28)");
-    smallCard (g, 474, y1, 84, "KEY");
-    smallCard (g, 566, y1, 310, "ORDER  (11)");
-    smallCard (g, 884, y1, 150, "RATE  (step)");
-    smallCard (g, 1042, y1, 110, "RATIO");
+    // The LENGTH number and the ROOT read-out
+    textAt (g, juce::String (intParam (fg::id::length)), 86.0f, 623.0f, text(), 14.0f, juce::Justification::centred, true);
+    textAt (g, rootText(), 978.0f, 622.0f, muted(), 11.0f, juce::Justification::centredLeft, false, 1.0f);
 
-    // Row 2
-    const int y2 = 690;
-    smallCard (g, 48, y2, 320, "PATTERN  (16 slots, SHARE / GRAB)");
+    // The pattern slot's state
     {
         const int slot = proc.getPatternSlot();
         const auto info = proc.getPatternInfo (slot);
-        drawAt (g, info.used ? "SLOT " + juce::String (slot + 1) + ": " + juce::String (info.length) + " STEPS" : "SLOT " + juce::String (slot + 1) + ": EMPTY",
-                360.0f, (float) y2 + 14.0f, mono (11.0f), info.used ? amber : muted, anchorEnd);
+        textAt (g, info.used ? "SLOT " + juce::String (slot + 1) + ": " + juce::String (info.length) + " STEPS" : "SLOT " + juce::String (slot + 1) + ": EMPTY",
+                580.0f, 684.0f, info.used ? text() : muted(), 11.0f, juce::Justification::centredRight, false, 1.2f);
     }
-    fillCard (g, { 376.0f, (float) y2, 146.0f, 64.0f });
-    drawAt (g, "ROOT", 446.0f, (float) y2 + 20.0f, sans (12.5f, true, 0.12f), text);
-    drawAt (g, rootText(), 446.0f, (float) y2 + 42.0f, mono (15.0f), amber);
-    smallCard (g, 530, y2, 130, "TRANSPOSE");
-    smallCard (g, 668, y2, 130, "ROTATE");
-    smallCard (g, 806, y2, 150, "RESIZE");
-    smallCard (g, 964, y2, 80, "RESET");
-    smallCard (g, 1052, y2, 100, "UNMUTATE");
 
     // The shared pattern file (SHARE / GRAB): its state, or why the last SHARE / GRAB did not work
-    drawAt (g, proc.getSharedText(), 1152.0f, 766.0f, mono (11.0f), muted, anchorEnd);
-
-    // Footer
-    drawAt (g, "Fractal-Garden v" + versionText + " - an original MIDI effect inspired by the feel of a fractal sequencer; not affiliated with Qu-Bit Electronix",
-            48.0f, 780.0f, mono (13.0f), muted);
+    textAt (g, proc.getSharedText(), 1174.0f, 789.0f, muted(), 10.0f, juce::Justification::centredRight, false, 1.2f);
 }
 
 void FractalGardenStyledPanel::resized() {}
