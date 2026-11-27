@@ -3,7 +3,7 @@
 The detailed notes for each milestone, newest first. A version is listed as tested only after it has been tested in Logic on both
 test Macs and worked as described. The README describes the current version.
 
-Version 1.3.1 (the "gold sections" look; cosmetic only; **not yet tested in Logic**).
+Version 1.3.1 (the "gold sections" look; cosmetic only; **tested in Logic on the Intel Mac (macOS 12.7.8, Logic 10.7.8) on 26 November 2026: Bryn reported "works"**; GitHub run 45951066829, commit 860c72d, green; private draft release test-build-31).
 
 - The styled panel is restyled in the look of the Anamnesis plugin 0.3.1: black panel, gold hairline frames that group the controls into sections named after what they do (STEPS, GROW & MUTATE, TREE, RESEED, TIME, PITCH, PATTERN, EDIT), cream knob caps in gold range arcs, blue lamps as the only colour (blue = on or chosen), spaced capitals, and the title in Marcellus between two ornament lines. Flow lines join only parts that really work on each other (the three knobs, TIME and PITCH feed the steps; GROW & MUTATE feeds the TREE).
 - Nothing but the look changed: the 72 control ids, their ranges, every menu order and the plugin and manufacturer codes are as they were; saved projects load as before. The plain-slider window is unchanged. The step editor, the pop-overs (Chance mix, Settings) and the buttons keep their texts and what they do.
