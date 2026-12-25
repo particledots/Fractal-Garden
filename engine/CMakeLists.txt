@@ -8,6 +8,7 @@
 #   include/fg/Branch.h   branches and Path (milestone 6)
 #   include/fg/Perform.h  Performance mode: Ratchet FX, Slew FX, Mutate FX and the ornaments (milestone 8)
 #   include/fg/Patterns.h the 16-slot pattern bank (milestone 9)
+#   include/fg/Presets.h  the 16 factory presets (1.4.0)
 #   include/fg/Clock.h    the sequencer clock and the trunk player (milestone 3): Logic's song position in, notes out
 # The rest of the sequencer arrives in later milestones.
 
@@ -22,6 +23,7 @@ add_library(fg_engine STATIC
     src/Perform.cpp
     src/Patterns.cpp
     src/Clock.cpp
+    src/Presets.cpp
 )
 
 target_include_directories(fg_engine PUBLIC include)

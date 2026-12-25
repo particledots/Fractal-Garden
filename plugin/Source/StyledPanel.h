@@ -159,6 +159,7 @@ private:
 
     FractalGardenProcessor& proc;
     int playhead = -1;
+    int lastEntry = -1;                               // the keyboard-entry step last drawn, -1 = entry off
     int lastRevision = -1, lastTab = -1, lastPage = -1, lastLength = -1, lastModMode = -1, lastScale = -1, lastKey = -1, lastRoot = -999;
     int dragStep = -1;
     float dragStartY = 0.0f;                          // FREE: the drag is relative to where it started
@@ -302,6 +303,8 @@ private:
     };
     std::unique_ptr<Backdrop> backdrop;
     void repaintLive();
+    juce::ComboBox presetMenu;                  // 1.4.0: the factory presets (not a control: nothing to automate)
+    juce::TextButton entryButton { "ENTRY" };   // 1.4.0: keyboard entry (not a control, never saved)
     juce::TextButton plainSliders { "PLAIN SLIDERS" };
     juce::TextButton lengthDown { "<" }, lengthUp { ">" };
     juce::TextButton repeatEnds { "REPEAT ENDS" };

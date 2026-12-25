@@ -16,6 +16,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <fg/Presets.h>
 
 #include <cmath>
 #include <cstdlib>
@@ -2109,6 +2110,145 @@ int main (int argc, char** argv)
             panel->clearPreviewHeader();
         }
         resetAll (proc);
+    }
+
+    // ---- 1.4.0: factory presets and keyboard entry ----
+    {
+        FractalGardenProcessor p;
+        p.setPlayConfigDetails (0, 0, 48000.0, 512);
+        p.prepareToPlay (48000.0, 512);
+        MockHost host;
+        p.setPlayHead (&host);
+        juce::AudioBuffer<float> audio (0, 512);
+        auto run = [&] (double quarters)
+        {
+            std::map<int, int> held;
+            int ons = 0;
+            std::set<int> pitches;
+            host.playing = true; host.ppq = 0.0;
+            auto take = [&] (juce::MidiBuffer& midi)
+            {
+                for (auto m : midi)
+                {
+                    const auto msg = m.getMessage();
+                    if (msg.isNoteOn()) { ++ons; ++held[msg.getNoteNumber()]; pitches.insert (msg.getNoteNumber()); }
+                    else if (msg.isNoteOff() && held[msg.getNoteNumber()] > 0) --held[msg.getNoteNumber()];
+                }
+            };
+            while (host.ppq < quarters)
+            {
+                juce::MidiBuffer midi;
+                p.processBlock (audio, midi);
+                take (midi);
+                host.ppq += 512.0 / 48000.0 * 2.0;
+            }
+            host.playing = false;
+            juce::MidiBuffer last;
+            p.processBlock (audio, last);
+            take (last);
+            int stuck = 0;
+            for (auto& h : held) stuck += h.second;
+            return std::make_tuple (ons, (int) pitches.size(), stuck);
+        };
+
+        setParam (p, fg::id::midiChannel, 1);
+        p.savePatternNow (3);
+        for (int i = 0; i < fg::kNumPresets; ++i)
+        {
+            const auto preset = fg::makePreset (i);
+            const auto name = juce::String (preset.name);
+            p.loadPreset (i);
+            letWindowThreadRun (120);
+            expect (p.getSteps() == preset.steps, name + ": the steps are the preset's (nothing overwrote them)");
+            expect (juce::roundToInt (getParam (p, fg::id::length)) == preset.length, name + ": LENGTH");
+            for (const auto& kv : preset.settings)
+                expect (std::abs (getParam (p, kv.first) - kv.second) < 0.01f, name + ": " + kv.first);
+            expect (p.getPresetIndex() == i, name + ": remembered");
+            const auto [ons, pitches, stuck] = run (64.0);
+            expect (ons >= 8 && pitches >= 3, name + " plays (" + juce::String (ons) + " notes, " + juce::String (pitches) + " pitches in 16 bars)");
+            expect (stuck == 0, name + ": nothing left sounding");
+            std::cout << "preset " << name << ": " << ons << " notes, " << pitches << " pitches" << std::endl;
+        }
+        expect (p.getPatternInfo (3).used, "presets leave the pattern bank alone");
+        // loading one preset after another leaves nothing behind
+        p.loadPreset (10); p.loadPreset (0); letWindowThreadRun (100);
+        expect (getParam (p, fg::id::perfRatchet) == 0.0f && getParam (p, fg::id::baseNote) == 48.0f, "a preset puts the controls it does not use back");
+        juce::MemoryBlock saved;
+        p.loadPreset (7); letWindowThreadRun (100);
+        p.getStateInformation (saved);
+        FractalGardenProcessor q;
+        q.setStateInformation (saved.getData(), (int) saved.getSize());
+        letWindowThreadRun (150);
+        expect (q.getSteps() == p.getSteps() && q.getPresetIndex() == 7 && ! q.entryOn(), "a preset is saved with the project");
+
+        // keyboard entry, with Logic stopped
+        resetAll (p);
+        letWindowThreadRun (150);
+        auto send = [&] (std::initializer_list<juce::MidiMessage> messages)
+        {
+            juce::MidiBuffer midi;
+            int at = 0;
+            for (auto& m : messages) midi.addEvent (m, at++);
+            p.processBlock (audio, midi);
+            letWindowThreadRun (120);
+        };
+        auto on  = [] (int n) { return juce::MidiMessage::noteOn (1, n, (juce::uint8) 100); };
+        auto off = [] (int n) { return juce::MidiMessage::noteOff (1, n); };
+        auto pitchOf = [&] (int step)
+        {
+            const auto st = p.getSteps().steps[(std::size_t) step];
+            return fg::playedPitch (st.note, st.fine, juce::roundToInt (getParam (p, fg::id::pitchSnap)), 0, 0, 0, 48, 2).note;
+        };
+        setParam (p, fg::id::length, 16);
+        letWindowThreadRun (150);
+        const auto before = p.getSteps();
+        send ({ on (67), off (67) });
+        expect (p.getSteps() == before, "ENTRY off: playing changes nothing");
+        p.setEditorPage (1);
+        p.setEntry (true);
+        expect (p.getEntryStep() == 8, "entry starts at the first step of the page showing");
+        send ({ on (64) });
+        expect (p.getEntryStep() == 8 && pitchOf (8) == 64, "note-on writes the step and waits");
+        send ({ off (64) });
+        expect (p.getEntryStep() == 9, "release moves on");
+        send ({ on (60), on (67), on (71) });
+        send ({ off (60) });
+        expect (p.getEntryStep() == 9 && pitchOf (9) == 60, "a chord: the first key counts, entry waits");
+        send ({ off (67), off (71) });
+        expect (p.getEntryStep() == 10, "all keys up: on");
+        send ({ on (61), off (61), on (72), off (72) });
+        expect (pitchOf (10) == 60 && pitchOf (11) == 72 && p.getEntryStep() == 12, "STEP snaps to the scale; two keys in one block both count");
+        const auto a = p.getSteps().steps[10], b = before.steps[10];
+        expect (a.gate == b.gate && a.ratchet == b.ratchet && a.slew == b.slew && a.mod == b.mod && a.on == b.on, "only the note changed");
+        setParam (p, fg::id::pitchSnap, 1);
+        send ({ on (61), off (61) });
+        expect (pitchOf (12) == 61, "SEMITONES records the exact key");
+        for (int i = 0; i < 3; ++i) send ({ on (62), off (62) });
+        expect (p.getEntryStep() == 0 && p.getEditorPage() == 0, "after the last step it goes back to step 1");
+        p.setEditorPage (1);
+        expect (p.getEntryStep() == 8, "choosing a page moves entry");
+        p.setEntry (false);
+
+        // the window: the ENTRY button and the preset menu
+        resetAll (p);
+        {
+            FractalGardenEditor editor (p);
+            editor.setSize (1200, 800);
+            auto* panel = editor.getStyledPanel();
+            panel->setTransform ({});
+            panel->setBounds (0, 0, 1200, 800);
+            auto* entryButton = findButton (*panel, "ENTRY");
+            expect (entryButton != nullptr, "an ENTRY button");
+            p.loadPreset (5);
+            letWindowThreadRun (150);
+            if (entryButton != nullptr) entryButton->triggerClick();
+            letWindowThreadRun (200);
+            expect (p.entryOn(), "the button turns entry on");
+            panel->refreshNow(); letWindowThreadRun (100);
+            snapshotTo (editor, outDir.getChildFile ("v140.png"));
+        }
+        expect (! p.entryOn(), "closing the window turns entry off");
+        p.setPlayHead (nullptr);
     }
 
     std::cout << "preview checks: " << (checks - failures) << " of " << checks << " passed" << std::endl;

@@ -178,6 +178,22 @@ void nudgePitchCents (std::uint8_t& stored, std::int16_t& fine, int deltaCents, 
     setPitchCents (stored, fine, pitchCentsOf (stored, f, scale, root) + deltaCents, scale, root);
 }
 
+void storedForKey (std::uint8_t& stored, std::int16_t& fine, int midiNote, int snap, int scale, int key, int root, int baseNote)
+{
+    const int offset = baseNote + std::clamp (key, 0, 11);
+    const int count = degreeCount (scale);
+    const int lowest = offset + semitonePosition (root, scale);
+    const int highest = offset + semitonePosition (count - 1 + root, scale);
+    int target = std::clamp (midiNote, 0, 127);
+    while (target < lowest)
+        target += 12;
+    while (target > highest && target - 12 >= lowest)
+        target -= 12;
+    setPitchCents (stored, fine, (target - offset) * 100, scale, root);
+    if (snap != kSnapSemitones && snap != kSnapFree)
+        fine = 0;
+}
+
 int nearestMajorStored (int midiNote)
 {
     static constexpr int kMajor[7] = { 0, 2, 4, 5, 7, 9, 11 };

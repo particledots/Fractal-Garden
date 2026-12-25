@@ -94,6 +94,15 @@ public:
     void loadPatternNow (int slot);                         // what the LOAD button does for a slot (an empty slot does nothing)
     int getPatternRevision() const { return patternRevision.load(); }     // goes up whenever a slot or the shared file's state changes
 
+    // ---- factory presets (1.4.0; window thread only) ----
+    void loadPreset (int index);                            // the preset's steps, LENGTH, musical controls and seeds; a manual edit, like LOAD
+    int getPresetIndex() const;                             // the preset last loaded, -1 = none
+
+    // ---- keyboard entry (1.4.0; never saved, off in a new window) ----
+    void setEntry (bool on);                                // on: entry starts at the first step of the page showing
+    bool entryOn() const { return entry.load(); }
+    int getEntryStep() const { return entryStep.load(); }   // the step the next key goes into
+
     // ---- sharing one pattern between instances (1.1.0) ----
     void sharePatternNow();                                 // what the SHARE button does: the steps and LENGTH go into the shared file
     void grabPatternNow();                                  // what the GRAB button does: the shared file's steps and LENGTH replace this instance's (like LOAD)
@@ -144,6 +153,8 @@ private:
     void parameterChanged (const juce::String& parameterId, float newValue) override;     // counts presses of the momentary buttons (any thread)
     void switchOff (const char* parameterId);
     void applyPendingButtons();
+    void drainKeys();                           // keyboard entry: the played keys, carried out on the window thread
+    void enterKey (int midiNote);
     void saveStepsToState();
     void saveStepsQuietly();                    // saves mutated steps without telling the audio thread to copy them again
     void loadStepsFromState();
@@ -241,6 +252,15 @@ private:
     std::atomic<int> pendingUnmutate { 0 }, pendingReseedAll { 0 }, pendingReseedBranches { 0 }, pendingReseedNote { 0 }, pendingReseedGate { 0 },
                      pendingReseedSlew { 0 }, pendingReseedRatchet { 0 }, pendingReseedMod { 0 };
     std::atomic<int> pendingGatesFull { 0 }, pendingRatchetsClear { 0 };
+
+    // keyboard entry: note-ons (note + 1) and note-offs (-(note + 1)) from the audio thread; 0 = all notes off
+    static constexpr int kKeyQueue = 256;
+    juce::AbstractFifo keyFifo { kKeyQueue };
+    int keyBuffer[kKeyQueue] {};
+    std::atomic<bool> entry { false };
+    std::atomic<int> entryStep { 0 };
+    bool keysDown[128] {};                      // window thread
+    bool keyWritten = false;                    // a key has been written and its release will move on
 
     // changes the audio thread made to trunk steps, waiting for the window thread
     static constexpr int kMutationQueue = 1024;

@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <fg/Presets.h>
 
 namespace
 {
@@ -356,6 +357,7 @@ void FractalGardenProcessor::timerCallback()
 {
     drainMutations();
     applyPendingButtons();
+    drainKeys();
     if (++sharedTick >= 20)
     {
         sharedTick = 0;
@@ -527,7 +529,19 @@ void FractalGardenProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     const int lastSample = numSamples - 1;
     outBuffer.clear();
     for (const auto meta : midi)
-        outBuffer.addEvent (meta.getMessage(), juce::jlimit (0, lastSample, meta.samplePosition));
+    {
+        const auto message = meta.getMessage();
+        outBuffer.addEvent (message, juce::jlimit (0, lastSample, meta.samplePosition));
+        if (entry.load() && (message.isNoteOnOrOff() || message.isAllNotesOff() || message.isAllSoundOff()))
+        {
+            int start1, size1, start2, size2;
+            keyFifo.prepareToWrite (1, start1, size1, start2, size2);
+            if (size1 > 0)
+                keyBuffer[start1] = message.isNoteOn() ? message.getNoteNumber() + 1
+                                  : message.isNoteOff() ? -(message.getNoteNumber() + 1) : 0;
+            keyFifo.finishedWrite (size1);
+        }
+    }
 
     if (oldChannel != 0)
     {
@@ -946,7 +960,124 @@ void FractalGardenProcessor::setEditorTab (int tab)
 
 void FractalGardenProcessor::setEditorPage (int page)
 {
-    apvts.state.setProperty (FgParams::kPageProperty, juce::jlimit (0, fg::kNumPages - 1, page), nullptr);
+    const int p = juce::jlimit (0, fg::kNumPages - 1, page);
+    apvts.state.setProperty (FgParams::kPageProperty, p, nullptr);
+    if (entry.load() && entryStep.load() / fg::kStepsPerPage != p)
+        entryStep.store (p * fg::kStepsPerPage);        // choosing a page while entering moves entry to it
+}
+
+//==============================================================================
+// Keyboard entry (1.4.0). One note a step: the first key of a chord counts, and entry moves on when every key is up again.
+void FractalGardenProcessor::setEntry (bool on)
+{
+    if (on == entry.load())
+        return;
+    if (on)
+    {
+        keyFifo.reset();
+        for (auto& k : keysDown) k = false;
+        keyWritten = false;
+        entryStep.store (getEditorPage() * fg::kStepsPerPage);
+    }
+    entry.store (on);
+    ++patternRevision;
+}
+
+void FractalGardenProcessor::enterKey (int midiNote)
+{
+    const int length = juce::jlimit (1, fg::kNumSteps, juce::roundToInt (lengthParam->load()));
+    int index = entryStep.load();
+    if (index >= length)
+    {
+        index = 0;
+        entryStep.store (index);
+        setEditorPage (0);
+    }
+    fg::Step s = getSteps().steps[(std::size_t) index];
+    fg::storedForKey (s.note, s.fine, midiNote,
+                      juce::roundToInt (pitchSnapParam->load()), juce::roundToInt (scaleParam->load()), juce::roundToInt (keyParam->load()),
+                      juce::roundToInt (rootParam->load()), juce::roundToInt (baseNoteParam->load()));
+    setStep (index, s);                                 // a manual edit, like a drag in the step's box
+    ++patternRevision;
+}
+
+void FractalGardenProcessor::drainKeys()
+{
+    int start1, size1, start2, size2;
+    keyFifo.prepareToRead (keyFifo.getNumReady(), start1, size1, start2, size2);
+    auto handle = [this] (int code)
+    {
+        if (! entry.load())
+            return;
+        auto anyDown = [this] { for (bool k : keysDown) if (k) return true; return false; };
+        if (code > 0)
+        {
+            const int note = code - 1;
+            if (! anyDown())
+            {
+                enterKey (note);
+                keyWritten = true;
+            }
+            keysDown[note] = true;
+            return;
+        }
+        if (code < 0)
+            keysDown[-code - 1] = false;
+        else
+            for (auto& k : keysDown) k = false;
+        if (keyWritten && ! anyDown())
+        {
+            keyWritten = false;
+            const int length = juce::jlimit (1, fg::kNumSteps, juce::roundToInt (lengthParam->load()));
+            const int next = (entryStep.load() + 1) % length;
+            entryStep.store (next);
+            setEditorPage (next / fg::kStepsPerPage);
+            ++patternRevision;
+        }
+    };
+    for (int i = 0; i < size1; ++i) handle (keyBuffer[start1 + i]);
+    for (int i = 0; i < size2; ++i) handle (keyBuffer[start2 + i]);
+    keyFifo.finishedRead (size1 + size2);
+}
+
+//==============================================================================
+// Factory presets (1.4.0)
+int FractalGardenProcessor::getPresetIndex() const
+{
+    return juce::jlimit (-1, fg::kNumPresets - 1, (int) apvts.state.getProperty (FgParams::kPresetProperty, -1));
+}
+
+void FractalGardenProcessor::loadPreset (int index)
+{
+    if (index < 0 || index >= fg::kNumPresets)
+        return;
+    const auto preset = fg::makePreset (index);
+    for (const char* paramId : fg::presetControlIds())
+        if (auto* p = apvts.getParameter (paramId))
+        {
+            float value = p->getDefaultValue();
+            for (const auto& s : preset.settings)
+                if (juce::String (s.first) == paramId)
+                    value = p->convertTo0to1 (s.second);
+            if (std::abs (p->getValue() - value) > 1.0e-6f)
+            {
+                p->beginChangeGesture();
+                p->setValueNotifyingHost (value);
+                p->endChangeGesture();
+            }
+        }
+    orderSeed.store (preset.seed);
+    apvts.state.setProperty (FgParams::kSeedProperty, (int) preset.seed, nullptr);
+    branchSeed.store (preset.branchSeed);
+    apvts.state.setProperty (FgParams::kBranchSeedProperty, (int) preset.branchSeed, nullptr);
+    apvts.state.setProperty (FgParams::kPresetProperty, index, nullptr);
+    applyLoadedPattern (preset.steps, preset.length);
+    if (entry.load())
+    {
+        entryStep.store (0);
+        setEditorPage (0);
+    }
+    ++patternRevision;
 }
 
 //==============================================================================

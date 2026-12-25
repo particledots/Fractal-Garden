@@ -5,6 +5,7 @@
 // zones, Micro Mutate, the Reseed ranges, branches and Path (the binary tree).
 // Prints "engine tests: N checks passed" and exits 0, or lists every failure and exits 1.
 
+#include <fg/Presets.h>
 #include <fg/Branch.h>
 #include <fg/Mod.h>
 #include <fg/Mutate.h>
@@ -1426,6 +1427,66 @@ int main()
             fg::setPitchCents (st, fi, fg::pitchCentsOf (7, 0, 0, 0) + 130, 0, 0);
             CHECK (fg::pitchCentsOf (st, fi, 0, 0) == fg::pitchCentsOf (7, 0, 0, 0) + 130);
         }
+    }
+
+    // ---- 1.4.0: keyboard entry's key to stored note ----
+    {
+        for (int scale = 0; scale < fg::kNumScales; ++scale)
+            for (int key = 0; key < 12; key += 5)
+                for (int root = -7; root <= 7; root += 7)
+                    for (int snap = 0; snap < fg::kNumPitchSnaps; ++snap)
+                        for (int midi = 0; midi < 128; ++midi)
+                        {
+                            std::uint8_t st = 0; std::int16_t fine = 99;
+                            fg::storedForKey (st, fine, midi, snap, scale, key, root, 48);
+                            const int out = fg::playedPitch (st, fine, snap, scale, key, root, 48, 2).note;
+                            const int lo = fg::pitchFor (fg::degreeToStored (0, scale), scale, key, root, 48);
+                            const int hi = fg::pitchFor (fg::degreeToStored (fg::degreeCount (scale) - 1, scale), scale, key, root, 48);
+                            if (snap == fg::kSnapStep) { CHECK (fine == 0); CHECK (out >= lo && out <= hi); }
+                            else if (midi >= lo && midi <= hi && midi < 127) CHECK (out == midi);        // 127 is the clamp at the top of MIDI
+                            else if (midi < 127) CHECK (((out - midi) % 12) == 0);
+                            if (snap == fg::kSnapStep && midi >= lo && midi <= hi)
+                                CHECK (std::abs (out - midi) <= 3);
+                        }
+        // every scale note is found again exactly
+        for (int scale = 0; scale < fg::kNumScales; ++scale)
+            for (int d = 0; d < fg::degreeCount (scale); ++d)
+            {
+                const int stored = fg::degreeToStored (d, scale);
+                std::uint8_t st = 0; std::int16_t fine = 0;
+                fg::storedForKey (st, fine, fg::pitchFor (stored, scale, 0, 0, 48), fg::kSnapStep, scale, 0, 0, 48);
+                CHECK (st == stored);
+            }
+    }
+
+    // ---- 1.4.0: the factory presets ----
+    {
+        std::set<std::string> names;
+        for (int i = 0; i < fg::kNumPresets; ++i)
+        {
+            const auto p = fg::makePreset (i);
+            CHECK (std::strlen (p.name) > 0 && std::strlen (p.name) <= 16);
+            names.insert (p.name);
+            CHECK (p.length >= 1 && p.length <= fg::kNumSteps);
+            CHECK (p.steps == fg::makePreset (i).steps);
+            int on = 0;
+            for (int s = 0; s < p.length; ++s)
+                on += p.steps.steps[(std::size_t) s].on ? 1 : 0;
+            CHECK (on > 0);
+            for (const auto& kv : p.settings)
+            {
+                const auto* spec = fg::findParam (kv.first);
+                CHECK (spec != nullptr);
+                if (spec == nullptr) continue;
+                const float hi = spec->kind == fg::Kind::Knob ? 1.0f : (float) spec->maxValue;
+                CHECK (kv.second >= (float) spec->minValue && kv.second <= hi);
+                bool owned = false;
+                for (const char* id : fg::presetControlIds())
+                    owned = owned || std::strcmp (id, kv.first) == 0;
+                CHECK (owned);
+            }
+        }
+        CHECK ((int) names.size() == fg::kNumPresets);
     }
 
     std::printf ("engine tests: %d checks passed\n", checks - failures);

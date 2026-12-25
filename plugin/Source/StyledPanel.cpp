@@ -1,4 +1,5 @@
 #include "StyledPanel.h"
+#include <fg/Presets.h>
 
 #include <fg/Branch.h>
 #include <fg/Mod.h>
@@ -252,9 +253,11 @@ void StepEditor::refresh()
 {
     const int rev = proc.getStepsRevision(), t = tab(), pg = page(), len = length(), mm = modMode();
     const int sc = scaleIndex(), ky = keyIndex(), rt = rootValue(), sn = pitchSnapValue();
-    if (rev != lastRevision || t != lastTab || pg != lastPage || len != lastLength || mm != lastModMode || sc != lastScale || ky != lastKey || rt != lastRoot || sn != lastSnap)
+    const int en = proc.entryOn() ? proc.getEntryStep() : -1;
+    if (rev != lastRevision || en != lastEntry || t != lastTab || pg != lastPage || len != lastLength || mm != lastModMode || sc != lastScale || ky != lastKey || rt != lastRoot || sn != lastSnap)
     {
         lastSnap = sn;
+        lastEntry = en;
         lastRevision = rev; lastTab = t; lastPage = pg; lastLength = len; lastModMode = mm; lastScale = sc; lastKey = ky; lastRoot = rt;
         repaint();
     }
@@ -352,6 +355,11 @@ void StepEditor::paint (juce::Graphics& g)
         const auto box = juce::Rectangle<float> (x + 0.5f, kBoxY, kColW - 1.0f, kBoxH);
         g.setColour ((playing ? lamp() : gold()).withAlpha (playing ? 1.0f : (beyond ? 0.3f : 0.7f)));
         g.drawRoundedRectangle (box, 6.0f, playing ? 1.3f : 0.8f);
+        if (proc.entryOn() && s == proc.getEntryStep() && ! beyond)     // where the next key goes
+        {
+            g.setColour (text());
+            g.drawRoundedRectangle (box.reduced (3.0f), 4.0f, 2.0f);
+        }
 
         juce::String readout = "-";
         if (! beyond)
@@ -848,6 +856,15 @@ FractalGardenStyledPanel::FractalGardenStyledPanel (FractalGardenProcessor& p, c
     settingsButton.setBounds (1072, 8, 108, 20);
     addAndMakeVisible (settingsButton);
 
+    // 1.4.0: the factory presets
+    for (int i = 0; i < fg::kNumPresets; ++i)
+        presetMenu.addItem (fg::makePreset (i).name, i + 1);
+    presetMenu.setTextWhenNothingSelected ("PRESETS");
+    presetMenu.setSelectedId (proc.getPresetIndex() + 1, juce::dontSendNotification);
+    presetMenu.onChange = [this] { if (presetMenu.getSelectedId() > 0) proc.loadPreset (presetMenu.getSelectedId() - 1); };
+    presetMenu.setBounds (874, 18, 128, 24);
+    addAndMakeVisible (presetMenu);
+
     // Step editor and the Mod Out pill (on top of its frame)
     stepEditor = std::make_unique<StepEditor> (proc);
     addAndMakeVisible (*stepEditor);
@@ -855,6 +872,13 @@ FractalGardenStyledPanel::FractalGardenStyledPanel (FractalGardenProcessor& p, c
     modOutChips->setBounds (780, 82, 377, 24);
     addAndMakeVisible (*modOutChips);
     controlIds.push_back (fg::id::modMode);
+
+    // 1.4.0: keyboard entry
+    entryButton.getProperties().set ("fontSize", 10.5);
+    entryButton.setClickingTogglesState (true);
+    entryButton.setBounds (556, 82, 118, 24);
+    entryButton.onClick = [this] { proc.setEntry (entryButton.getToggleState()); stepEditor->refresh(); };
+    addAndMakeVisible (entryButton);
 
     // The nine Branch / Path / Mutate knobs: three shown at a time
     auto branchCount = [this] { return juce::jlimit (0, 7, roundedInt (floatParam (fg::id::branch) * 7.0f)); };
@@ -1043,6 +1067,7 @@ FractalGardenStyledPanel::FractalGardenStyledPanel (FractalGardenProcessor& p, c
 FractalGardenStyledPanel::~FractalGardenStyledPanel()
 {
     stopTimer();
+    proc.setEntry (false);              // closing the window ends keyboard entry, so playing never overwrites steps unseen
 }
 
 int FractalGardenStyledPanel::intParam (const char* id) const    { return roundedInt (state.getRawParameterValue (id)->load()); }
@@ -1206,6 +1231,8 @@ void FractalGardenStyledPanel::timerCallback()
         }
 
     syncState();
+    entryButton.setToggleState (proc.entryOn(), juce::dontSendNotification);
+    presetMenu.setSelectedId (proc.getPresetIndex() + 1, juce::dontSendNotification);
     stepEditor->refresh();
     updateHeaderLights();
 

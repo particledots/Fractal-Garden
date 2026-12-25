@@ -18,6 +18,7 @@ namespace FgParams
     inline constexpr const char* kStepsProperty = "steps";         // the 64 steps, as text
     inline constexpr const char* kTabProperty   = "editorTab";     // 0 Note, 1 Gate Length, 2 Slew, 3 Ratchet, 4 Mod
     inline constexpr const char* kPageProperty  = "editorPage";    // 0 to 7
+    inline constexpr const char* kPresetProperty  = "preset";    // 1.4.0: the preset last loaded
     inline constexpr const char* kViewProperty  = "editorView";    // "styled" or "plain"
     inline constexpr const char* kSeedProperty  = "orderSeed";     // seed of the random orders, chosen when an instance is first made
     inline constexpr const char* kUndoStepsProperty    = "undoSteps";      // the steps as they were after the last manual edit (what UNMUTATE goes back to)

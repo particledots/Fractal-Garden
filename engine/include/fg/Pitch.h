@@ -68,6 +68,12 @@ namespace fg
     // The pitch of a step in cents above the key note (see above).
     int pitchCentsOf (int stored, int fineCents, int scale, int root);
 
+    // ---- keyboard entry (1.4.0) ----
+    // The stored place and fine pitch that make a step play the given MIDI key, under the current Scale, Key, Root, Base note and Pitch
+    // Snap. A key outside the span a step can hold is moved by octaves to fit. STEP: the nearest scale note (a tie goes to the lower one)
+    // and no fine pitch. SEMITONES and FREE: that semitone, the difference from the scale note kept as fine pitch.
+    void storedForKey (std::uint8_t& stored, std::int16_t& fine, int midiNote, int snap, int scale, int key, int root, int baseNote);
+
     // For converting notes saved by versions 0.2.0 / 0.3.0 (which stored plain MIDI notes): the stored place of the nearest degree of C major.
     int nearestMajorStored (int midiNote);
 }

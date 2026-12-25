@@ -3,6 +3,14 @@
 The detailed notes for each milestone, newest first. A version is listed as tested only after it has been tested in Logic on both
 test Macs and worked as described. The README describes the current version.
 
+Version 1.4.0 (factory presets and keyboard entry; **built 25 December 2026, not yet tested in Logic**).
+
+- 16 factory presets in a PRESETS menu at the top of the styled panel (new engine file `fg/Presets.h` / `Presets.cpp`). A preset sets the 64 steps, LENGTH, the musical controls and both random seeds. It leaves the pattern bank, MIDI channel, CC numbers, bend range, Resize method and filters alone. Loading counts as a manual edit (like LOAD), so UNMUTATE returns to the preset, not to what was there before.
+- ENTRY button (keyboard entry): off by default, never saved, off again when the window closes. It starts at the first step of the page shown; a key sets the step's note, releasing all keys moves on, and it wraps after LENGTH. Only notes change.
+- No new controls (still 72), no change to the saved step format (still 4). New saved property `preset` (the preset last loaded).
+- Manual gaps: G-166 to G-171.
+- Automatic checks (on a Linux computer): engine 325,077; clock 6,406,793 (unchanged); window and plugin test 846. Not checked: whether Logic passes played keys to the plugin while stopped, and how the presets sound.
+
 Version 1.3.1 (the "gold sections" look; cosmetic only; **tested in Logic on the Intel Mac (macOS 12.7.8, Logic 10.7.8) on 26 November 2026: Bryn reported "works"**; GitHub run 45951066829, commit 860c72d, green; private draft release test-build-31).
 
 - The styled panel is restyled in the look of the Anamnesis plugin 0.3.1: black panel, gold hairline frames that group the controls into sections named after what they do (STEPS, GROW & MUTATE, TREE, RESEED, TIME, PITCH, PATTERN, EDIT), cream knob caps in gold range arcs, blue lamps as the only colour (blue = on or chosen), spaced capitals, and the title in Marcellus between two ornament lines. Flow lines join only parts that really work on each other (the three knobs, TIME and PITCH feed the steps; GROW & MUTATE feeds the TREE).
