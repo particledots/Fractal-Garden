@@ -3,13 +3,19 @@
 The detailed notes for each milestone, newest first. A version is listed as tested only after it has been tested in Logic on both
 test Macs and worked as described. The README describes the current version.
 
-Version 1.4.0 (factory presets and keyboard entry; **built 25 December 2026, not yet tested in Logic**).
+Version 1.4.1 (six canon presets; **built 25 December 2026, not yet tested in Logic**).
+
+- Appended to the PRESETS menu (the first 16 are unchanged): Canon, Canon Voice 2, Canon Voice 3, Canon Ground, Canon Blossom, Canon at Dusk. Our own arrangement of Pachelbel's Canon in D (out of copyright).
+- Canon, Voice 2 and Voice 3 are one 8-bar line, each 2 bars behind the one before; with Canon Ground on a fourth track they make the four-part canon. No SHARE / GRAB or ROTATE needed.
+- Manual gaps: G-172. Automatic checks (on a Linux computer): engine and clock tests passed; window and plugin test 903.
+
+Version 1.4.0 (factory presets and keyboard entry; **tested in Logic on 25 December 2026: Bryn reported that keyboard entry works (including its test list), saving and reopening a preset works, and that he did not dislike any preset**).
 
 - 16 factory presets in a PRESETS menu at the top of the styled panel (new engine file `fg/Presets.h` / `Presets.cpp`). A preset sets the 64 steps, LENGTH, the musical controls and both random seeds. It leaves the pattern bank, MIDI channel, CC numbers, bend range, Resize method and filters alone. Loading counts as a manual edit (like LOAD), so UNMUTATE returns to the preset, not to what was there before.
 - ENTRY button (keyboard entry): off by default, never saved, off again when the window closes. It starts at the first step of the page shown; a key sets the step's note, releasing all keys moves on, and it wraps after LENGTH. Only notes change.
 - No new controls (still 72), no change to the saved step format (still 4). New saved property `preset` (the preset last loaded).
 - Manual gaps: G-166 to G-171.
-- Automatic checks (on a Linux computer): engine 325,077; clock 6,406,793 (unchanged); window and plugin test 846. Not checked: whether Logic passes played keys to the plugin while stopped, and how the presets sound.
+- Automatic checks (on a Linux computer): engine 325,077; clock 6,406,793 (unchanged); window and plugin test 846. Checked afterwards in Logic by Bryn: played keys reach the plugin while Logic is stopped.
 
 Version 1.3.1 (the "gold sections" look; cosmetic only; **tested in Logic on the Intel Mac (macOS 12.7.8, Logic 10.7.8) on 26 November 2026: Bryn reported "works"**; GitHub run 45951066829, commit 860c72d, green; private draft release test-build-31).
 

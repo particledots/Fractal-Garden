@@ -40,6 +40,29 @@ namespace
             step.clamp();
         }
     }
+
+    // Pachelbel's Canon in D (about 1700, out of copyright), our own arrangement. Notes are scale steps of D major above D4.
+    // The ground repeats every 2 bars; the four variations are 2 bars each, so the whole line is 8 bars and each voice follows 2 bars later.
+    const char* const kCanonLine[4] = {
+        "9 9 8 8 7 7 6 6 5 5 4 4 5 5 6 6",                  // the first violin theme, in quarter notes (two 1/8 steps each)
+        "7 7 6 6 5 5 4 4 3 3 2 2 3 3 1 1",                  // the second, in quarter notes
+        "0 2 4 3 2 0 2 1 0 -2 0 4 3 5 4 3",                 // the third, in eighths
+        "2 0 1 6 7 9 11 12 10 9 8 10 9 8 7 6" };            // the fourth, in eighths
+
+    // The whole line as one of three voices: voice 1 is 2 bars (16 steps) behind voice 0, voice 2 is 4 bars behind.
+    void fillCanonVoice (Preset& p, int voice)
+    {
+        std::string notes, gates;
+        for (int i = 0; i < 4; ++i)
+        {
+            const int part = (i - voice + 4) % 4;
+            notes += std::string (kCanonLine[part]) + " ";
+            for (int k = 0; k < 16; ++k)
+                gates += part < 2 && k % 2 == 0 ? "100 " : "90 ";   // quarters: the first of each pair is tied to the second
+        }
+        fill (p, 0, notes.c_str(), gates.c_str(), "0", "0");
+        p.settings = { { "key", 2.000000f }, { "stepRate", 4.000000f }, { "rangeOctaves", 3.000000f } };
+    }
 }
 
 const std::vector<const char*>& presetControlIds()
@@ -156,6 +179,37 @@ Preset makePreset (int index)
             fill (p, 4, "0 2 1 4 3 6 5 7 9 8 6 4 . 2 . 1", "60", "0", "0");
             p.settings = { { "scale", 4.000000f }, { "stepRate", 4.000000f }, { "order", 10.000000f }, { "chanceRunMin", 2.000000f }, { "chanceRunMax", 5.000000f }, { "branch", 0.142857f }, { "path", 0.000000f } };
             break;
+        case 16: case 17: case 18:
+        {
+            const int voice = index - 16;
+            static const char* const names[] = { "Canon", "Canon Voice 2", "Canon Voice 3" };
+            static const char* const sounds[] = { "Violin or soft lead", "Viola or flute", "Cello or warm pad" };
+            static const char* const hears[] = { "Pachelbel's theme and three variations", "The same line, 2 bars behind Canon", "The same line, 4 bars behind Canon" };
+            p.name = names[voice]; p.instrument = sounds[voice]; p.hear = hears[voice];
+            fillCanonVoice (p, voice);
+            break;
+        }
+        case 19:
+            p.name = "Canon Ground"; p.instrument = "Cello or round bass";
+            p.hear = "The eight-note bass that the canon is built on";
+            fill (p, 0, "0 -3 -2 -5 -4 -7 -4 -3", "90", "0", "0");
+            p.settings = { { "key", 2.000000f }, { "stepRate", 2.000000f }, { "baseNote", 36.000000f } };
+            break;
+        case 20:
+            p.name = "Canon Blossom"; p.instrument = "Harp or electric piano";
+            p.hear = "The two slow themes, growing branches";
+            fill (p, 0, "9 8 7 6 5 4 5 6 7 6 5 4 3 2 3 1", "80", "0", "0");
+            p.settings = { { "key", 2.000000f }, { "stepRate", 2.000000f }, { "branch", 0.428571f }, { "path", 0.300000f }, { "rangeOctaves", 3.000000f } };
+            break;
+        case 21:
+        {
+            p.name = "Canon at Dusk"; p.instrument = "Soft pad or felt piano";
+            p.hear = "The running variations turned to D minor";
+            const std::string line = std::string (kCanonLine[2]) + " " + kCanonLine[3];
+            fill (p, 5, line.c_str(), "90", "0", "0");
+            p.settings = { { "scale", 5.000000f }, { "key", 2.000000f }, { "stepRate", 4.000000f }, { "rangeOctaves", 3.000000f } };
+            break;
+        }
         default:
             break;
     }

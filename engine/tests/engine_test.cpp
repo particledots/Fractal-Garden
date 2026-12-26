@@ -1459,6 +1459,26 @@ int main()
             }
     }
 
+    // ---- 1.4.1: the canon presets ----
+    {
+        const auto v1 = fg::makePreset (16), v2 = fg::makePreset (17), v3 = fg::makePreset (18), ground = fg::makePreset (19);
+        CHECK (v1.length == 64 && v2.length == 64 && v3.length == 64 && ground.length == 8);
+        bool behind = true;
+        for (int i = 0; i < 64; ++i)
+            behind = behind && v2.steps.steps[(std::size_t) i] == v1.steps.steps[(std::size_t) ((i + 48) % 64)]
+                            && v3.steps.steps[(std::size_t) i] == v1.steps.steps[(std::size_t) ((i + 32) % 64)];
+        CHECK (behind);                                     // voices 2 and 3 are 16 and 32 steps behind
+        const int scale = 0, key = 2;
+        const auto note = [&] (const fg::Preset& p, int i, int base) { return fg::pitchFor (p.steps.steps[(std::size_t) i].note, scale, key, 0, base); };
+        const int bass[8] = { 50, 45, 47, 42, 43, 38, 43, 45 };
+        const int theme[8] = { 78, 76, 74, 73, 71, 69, 71, 73 };
+        for (int i = 0; i < 8; ++i)
+        {
+            CHECK (note (ground, i, 36) == bass[i]);
+            CHECK (note (v1, i * 2, 48) == theme[i] && note (v1, i * 2 + 1, 48) == theme[i]);
+        }
+    }
+
     // ---- 1.4.0: the factory presets ----
     {
         std::set<std::string> names;
