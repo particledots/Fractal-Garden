@@ -1,6 +1,6 @@
 # Fractal-Garden: user guide
 
-For version 1.3.0. Written from the README, CHANGELOG, control list and manual-gaps ledger, nothing else.
+For version 1.4.1. The full illustrated guide is the PDF, built by `tools/guide/build_guide.py`. Written from the README, CHANGELOG, control list and manual-gaps ledger, nothing else.
 
 ## 1. What it is
 
@@ -90,6 +90,12 @@ Good to know:
 - GRAB counts as an edit, like LOAD, so UNMUTATE returns to the grabbed pattern.
 - The line at the bottom right of the window says "SHARED FILE: n STEPS" or "NONE", or why the last SHARE or GRAB failed.
 - Opening a project never presses SHARE or GRAB for you.
+
+## Presets and keyboard entry (1.4)
+
+**PRESETS** (top of the window) holds 22 patterns. Loading one replaces your pattern and UNMUTATE does not bring it back, so SAVE yours to a slot first. For the four-part canon put **Canon**, **Canon Voice 2**, **Canon Voice 3** and **Canon Ground** on four tracks.
+
+**ENTRY** records notes from your keyboard: press it, play a note, let go, and it moves to the next step. Only notes change. Press it again to finish.
 
 ## 8. If something sounds wrong
 

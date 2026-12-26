@@ -3,7 +3,7 @@
 The detailed notes for each milestone, newest first. A version is listed as tested only after it has been tested in Logic on both
 test Macs and worked as described. The README describes the current version.
 
-Version 1.4.1 (six canon presets; **built 25 December 2026, not yet tested in Logic**).
+Version 1.4.1 (six canon presets; **tested in Logic on 25 December 2026: Bryn reported that everything sounds good**; GitHub run 51877217861, commit 4908f7d, draft release test-build-35).
 
 - Appended to the PRESETS menu (the first 16 are unchanged): Canon, Canon Voice 2, Canon Voice 3, Canon Ground, Canon Blossom, Canon at Dusk. Our own arrangement of Pachelbel's Canon in D (out of copyright).
 - Canon, Voice 2 and Voice 3 are one 8-bar line, each 2 bars behind the one before; with Canon Ground on a fourth track they make the four-part canon. No SHARE / GRAB or ROTATE needed.
